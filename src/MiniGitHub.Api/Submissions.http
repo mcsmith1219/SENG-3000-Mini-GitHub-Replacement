@@ -5,13 +5,33 @@
 @assignmentId = replace-with-assignment-id
 @repositoryId = replace-with-repository-id
 
+### Create an instructor account (save its ID for sign-in)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Demo Instructor",
+  "role": "Instructor",
+  "password": "example-password"
+}
+
+### Create a student account (save its ID for sign-in)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Demo Student",
+  "role": "Student",
+  "password": "example-password"
+}
+
 ### Sign in with an account ID and password
 POST {{baseUrl}}/login
 Content-Type: application/json
 
 {
   "userId": "00000000-0000-0000-0000-000000000000",
-  "password": "replace-with-password"
+  "password": "example-password"
 }
 
 ### Create an assignment as an instructor
@@ -21,8 +41,24 @@ Content-Type: application/json
 
 {
   "title": "Assignment 1",
+  "description": "Build and test the assignment API.",
   "dueAt": "2027-01-30T23:59:00Z"
 }
+
+### Create a second assignment as the instructor
+POST {{baseUrl}}/assignments
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "title": "Assignment 2",
+  "description": "Document the architecture and demonstrate the workflow.",
+  "dueAt": "2027-02-15T23:59:00Z"
+}
+
+### Browse available assignments as a signed-in student
+GET {{baseUrl}}/assignments
+Authorization: Bearer {{studentToken}}
 
 ### Set or change a deadline as the creating instructor
 PATCH {{baseUrl}}/assignments/{{assignmentId}}/due-date

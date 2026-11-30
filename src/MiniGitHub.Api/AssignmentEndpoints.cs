@@ -16,14 +16,25 @@ public static class AssignmentEndpoints
                     ["title"] = ["Title is required."]
                 });
 
+            if (string.IsNullOrWhiteSpace(request.Description))
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["description"] = ["Description is required."]
+                });
+
             if (!TryParseDueAt(request.DueAt, out var dueAt))
                 return DueAtProblem();
 
             var instructorId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var assignment = await service.CreateAsync(instructorId, request.Title, dueAt, ct);
+            var assignment = await service.CreateAsync(instructorId, request.Title, request.Description, dueAt, ct);
             return TypedResults.Created($"/assignments/{assignment.Id}", assignment);
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
           .WithSummary("Create an assignment");
+
+        app.MapGet("/assignments", async (IAssignmentService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.ListAsync(ct)))
+            .RequireAuthorization()
+            .WithSummary("Browse available assignments");
 
         app.MapGet("/assignments/{id:guid}", async Task<Results<Ok<AssignmentResponse>, NotFound>> (
             Guid id, IAssignmentService service, CancellationToken ct) =>
@@ -96,11 +107,11 @@ public static class AssignmentEndpoints
     });
 }
 
-/// <summary>Title and deadline for a new assignment.</summary>
-public sealed record CreateAssignmentRequest(string? Title, string? DueAt);
+/// <summary>Title, description, and deadline for a new assignment.</summary>
+public sealed record CreateAssignmentRequest(string? Title, string? Description, string? DueAt);
 
 /// <summary>Deadline to set on an existing assignment.</summary>
 public sealed record UpdateAssignmentDueDateRequest(string? DueAt);
 
 /// <summary>An assignment and its creating instructor.</summary>
-public sealed record AssignmentResponse(Guid Id, Guid InstructorId, string Title, DateTimeOffset? DueAt);
+public sealed record AssignmentResponse(Guid Id, Guid InstructorId, string Title, string Description, DateTimeOffset? DueAt);

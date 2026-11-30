@@ -70,7 +70,7 @@ public class AssignmentAcceptanceTests
 
     internal static async Task<Guid> CreateAssignment(HttpClient client)
     {
-        var response = await client.PostAsJsonAsync("/assignments", new { title = "Assignment", dueAt = Now.AddDays(7).ToString("O") });
+        var response = await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Assignment", dueAt = Now.AddDays(7).ToString("O") });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AssignmentResponse>())!.Id;
     }

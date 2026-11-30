@@ -29,7 +29,7 @@ public class RepositorySubmissionTests
                 (studentId, var student) = await CreateUserAndLogin(client, "Student");
 
                 UseToken(client, instructor);
-                var assignment = await client.PostAsJsonAsync("/assignments", new { title = "Repo", dueAt = Now.AddDays(1).ToString("O") });
+                var assignment = await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Repo", dueAt = Now.AddDays(1).ToString("O") });
                 var assignmentId = (await assignment.Content.ReadFromJsonAsync<AssignmentResponse>())!.Id;
 
                 UseToken(client, student);

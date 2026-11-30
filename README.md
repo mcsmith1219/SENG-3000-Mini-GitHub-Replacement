@@ -7,7 +7,8 @@ A small assignment-management system built for **SENG 3000 — Software Architec
 ## Features
 
 - Create account records with an Instructor or Student role
-- Instructors can create assignments and list their submissions
+- Instructors can create assignments with a title, description, and due date and list their submissions
+- Signed-in students can browse available assignments without knowing their IDs
 - Students can submit repository URLs; Instructors can mark submissions as reviewed
 - Submission responses indicate whether they were submitted late
 - Students can resubmit; their history and latest submission timestamp are retained
@@ -101,10 +102,18 @@ Use the returned `accessToken` as `Authorization: Bearer <accessToken>`.
 Login is limited to five attempts per IP per minute per API instance.
 
 An authenticated Instructor creates an assignment using `POST /assignments` with
-`{"title":"Assignment 1","dueAt":"2027-01-30T23:59:00Z"}`. A due date is required;
+`{"title":"Assignment 1","description":"Build and test the assignment API.","dueAt":"2027-01-30T23:59:00Z"}`.
+`title` (the assignment name) and `description` are required and cannot be blank;
+surrounding whitespace is trimmed. Missing or invalid required fields return 400.
+A due date is required;
 it must be an ISO 8601 date and time with seconds and an explicit offset, such as
-`Z` or `-05:00`. The response includes the due date, ID, and creator's ID.
-Authenticated users can retrieve it with `GET /assignments/{id}`.
+`Z` or `-05:00`. The response includes `id`, `instructorId`, `title`, `description`, and `dueAt`.
+Authenticated users, including Students, can browse with `GET /assignments` (200 with
+an array ordered by title then ID, or `[]` when empty), and retrieve an individual
+assignment with `GET /assignments/{id}`. Both reads include the saved description.
+Anonymous requests receive 401; Students cannot create assignments (403).
+The description migration preserves existing assignments and their relationships,
+using an empty description for legacy rows because no description was previously recorded.
 The creating Instructor can set or change it with `PATCH /assignments/{id}/due-date`
 and `{"dueAt":"2027-02-01T23:59:00Z"}`.
 
@@ -161,6 +170,29 @@ In development, the OpenAPI document is available at `/openapi/v1.json`.
 ```bash
 dotnet test
 ```
+
+### VS Code demo for issues #9–12
+
+1. Run `dotnet test`, then `dotnet run --project src/MiniGitHub.Api` in the terminal.
+2. Open `src/MiniGitHub.Api/Submissions.http` with the REST Client extension. Confirm
+   `baseUrl` matches the API's listening URL. Run the two account creation requests.
+3. Sign in with each returned account ID and its example password. Copy each
+   `accessToken` into `instructorToken` or `studentToken` at the top of the file.
+4. Run both assignment creation requests, then browse as the Student. The list
+   includes both IDs, titles, descriptions, and due dates. Copy an ID into `assignmentId`.
+5. Retrieve that assignment, accept it (201), and repeat acceptance (409).
+   Copy the first response's ID into `repositoryId` to inspect the student/assignment link.
+6. Try creating an assignment with the student token (403), or with a blank
+   description and the instructor token (400). An invalid or omitted account role returns 400.
+
+### Remaining group deliverables
+
+Outside issues #9–12: implement the asynchronous acceptance workflow (queue, worker,
+and notification records) and the planned client. Services currently live in the API;
+there is no separate Application project. The diagram above is a planned architecture
+and should be reconciled with the final implementation. Three ADRs, a quality attribute
+scenario, and presentation materials are not present in this repository and still need
+team confirmation/completion.
 
 ## Team
 

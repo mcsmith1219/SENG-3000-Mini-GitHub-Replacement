@@ -103,7 +103,7 @@ public class SubmissionHistoryTests
 
     private static async Task<AssignmentResponse> CreateAssignment(HttpClient client, string dueAt)
     {
-        var response = await client.PostAsJsonAsync("/assignments", new { title = "Assignment", dueAt });
+        var response = await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Assignment", dueAt });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AssignmentResponse>())!;
     }

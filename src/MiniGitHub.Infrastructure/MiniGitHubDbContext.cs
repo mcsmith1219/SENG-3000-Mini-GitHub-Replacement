@@ -33,6 +33,7 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
         {
             assignment.HasKey(a => a.Id);
             assignment.Property(a => a.Title).IsRequired();
+            assignment.Property(a => a.Description).IsRequired();
             assignment.HasOne<User>().WithMany().HasForeignKey(a => a.InstructorId)
                 .OnDelete(DeleteBehavior.Restrict);
         });

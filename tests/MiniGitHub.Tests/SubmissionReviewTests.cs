@@ -30,7 +30,7 @@ public class SubmissionReviewTests
 
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", instructor);
             Assert.Equal(HttpStatusCode.BadRequest,
-                (await client.PostAsJsonAsync("/assignments", new { title = " " })).StatusCode);
+                (await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = " " })).StatusCode);
             var firstAssignment = await CreateAssignment(client, "First");
             var secondAssignment = await CreateAssignment(client, "Second");
             var emptyAssignment = await CreateAssignment(client, "Empty");
@@ -41,7 +41,7 @@ public class SubmissionReviewTests
 
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", student);
             Assert.Equal(HttpStatusCode.Forbidden,
-                (await client.PostAsJsonAsync("/assignments", new { title = "Forbidden" })).StatusCode);
+                (await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Forbidden" })).StatusCode);
             var first = await CreateSubmission(client, firstAssignment, "https://example.com/first");
             var otherAssignment = await CreateSubmission(client, secondAssignment, "https://example.com/other");
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/assignments/{firstAssignment}/submissions")).StatusCode);
@@ -280,7 +280,7 @@ public class SubmissionReviewTests
 
     private static async Task<Guid> CreateAssignment(HttpClient client, string title)
     {
-        var response = await client.PostAsJsonAsync("/assignments", new { title, dueAt = "2099-01-01T00:00:00Z" });
+        var response = await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title, dueAt = "2099-01-01T00:00:00Z" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var assignment = await response.Content.ReadFromJsonAsync<AssignmentResponse>();
         Assert.NotNull(assignment);

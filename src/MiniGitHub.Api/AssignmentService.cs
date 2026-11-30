@@ -4,7 +4,8 @@ using MiniGitHub.Infrastructure;
 
 public interface IAssignmentService
 {
-    Task<AssignmentResponse> CreateAsync(Guid instructorId, string title, DateTimeOffset dueAt, CancellationToken ct);
+    Task<AssignmentResponse> CreateAsync(Guid instructorId, string title, string description, DateTimeOffset dueAt, CancellationToken ct);
+    Task<IReadOnlyList<AssignmentResponse>> ListAsync(CancellationToken ct);
     Task<AssignmentResponse?> GetAsync(Guid id, CancellationToken ct);
     Task<AssignmentResponse?> SetDueAtAsync(Guid id, DateTimeOffset dueAt, CancellationToken ct);
     Task<IReadOnlyList<SubmissionResponse>> GetSubmissionsAsync(Guid id, CancellationToken ct);
@@ -13,17 +14,22 @@ public interface IAssignmentService
 
 public sealed class AssignmentService(MiniGitHubDbContext db) : IAssignmentService
 {
-    public async Task<AssignmentResponse> CreateAsync(Guid instructorId, string title, DateTimeOffset dueAt, CancellationToken ct)
+    public async Task<AssignmentResponse> CreateAsync(Guid instructorId, string title, string description, DateTimeOffset dueAt, CancellationToken ct)
     {
-        var assignment = new Assignment(instructorId, title, dueAt);
+        var assignment = new Assignment(instructorId, title, description, dueAt);
         db.Assignments.Add(assignment);
         await db.SaveChangesAsync(ct);
-        return new AssignmentResponse(assignment.Id, assignment.InstructorId, assignment.Title, assignment.DueAt);
+        return new AssignmentResponse(assignment.Id, assignment.InstructorId, assignment.Title, assignment.Description, assignment.DueAt);
     }
+
+    public async Task<IReadOnlyList<AssignmentResponse>> ListAsync(CancellationToken ct) =>
+        await db.Assignments.AsNoTracking().OrderBy(a => a.Title).ThenBy(a => a.Id)
+            .Select(a => new AssignmentResponse(a.Id, a.InstructorId, a.Title, a.Description, a.DueAt))
+            .ToListAsync(ct);
 
     public Task<AssignmentResponse?> GetAsync(Guid id, CancellationToken ct) =>
         db.Assignments.AsNoTracking().Where(a => a.Id == id)
-            .Select(a => new AssignmentResponse(a.Id, a.InstructorId, a.Title, a.DueAt)).SingleOrDefaultAsync(ct);
+            .Select(a => new AssignmentResponse(a.Id, a.InstructorId, a.Title, a.Description, a.DueAt)).SingleOrDefaultAsync(ct);
 
     public async Task<AssignmentResponse?> SetDueAtAsync(Guid id, DateTimeOffset dueAt, CancellationToken ct)
     {
@@ -32,7 +38,7 @@ public sealed class AssignmentService(MiniGitHubDbContext db) : IAssignmentServi
             return null;
         assignment.SetDueAt(dueAt);
         await db.SaveChangesAsync(ct);
-        return new AssignmentResponse(assignment.Id, assignment.InstructorId, assignment.Title, assignment.DueAt);
+        return new AssignmentResponse(assignment.Id, assignment.InstructorId, assignment.Title, assignment.Description, assignment.DueAt);
     }
 
     public async Task<IReadOnlyList<SubmissionResponse>> GetSubmissionsAsync(Guid id, CancellationToken ct)

@@ -100,7 +100,7 @@ public class DuplicateAcceptanceTests
             var instructor = new User("Instructor", UserRole.Instructor);
             var student = new User("Student", UserRole.Student);
             db.Users.AddRange(instructor, student);
-            var assignment = new Assignment(instructor.Id, "Assignment", DateTimeOffset.UtcNow);
+            var assignment = new Assignment(instructor.Id, "Assignment", "Complete the assignment.", DateTimeOffset.UtcNow);
             db.Assignments.Add(assignment);
             db.Repositories.Add(new Repository(student.Id, assignment.Id, DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();

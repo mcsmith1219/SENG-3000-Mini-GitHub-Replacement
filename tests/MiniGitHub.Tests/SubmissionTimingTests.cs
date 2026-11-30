@@ -32,8 +32,8 @@ public class SubmissionTimingTests
             var student = await CreateAndLogin(client, "Student");
             UseToken(client, instructor);
 
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/assignments", new { title = "No deadline" })).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/assignments", new { title = "Ambiguous", dueAt = "2026-06-01T12:00:00" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "No deadline" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Ambiguous", dueAt = "2026-06-01T12:00:00" })).StatusCode);
 
             var before = await CreateAssignment(client, Now.AddTicks(1).ToString("O"));
             var exact = await CreateAssignment(client, "2026-06-01T08:00:00-04:00");
@@ -160,7 +160,7 @@ public class SubmissionTimingTests
 
     private static async Task<AssignmentResponse> CreateAssignment(HttpClient client, string dueAt)
     {
-        var response = await client.PostAsJsonAsync("/assignments", new { title = "Assignment", dueAt });
+        var response = await client.PostAsJsonAsync("/assignments", new { description = "Complete the assignment.", title = "Assignment", dueAt });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AssignmentResponse>())!;
     }
