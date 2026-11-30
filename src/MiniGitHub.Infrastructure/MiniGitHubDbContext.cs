@@ -8,6 +8,7 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
     public DbSet<User> Users => Set<User>();
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<Repository> Repositories => Set<Repository>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,6 +34,14 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
             assignment.HasKey(a => a.Id);
             assignment.Property(a => a.Title).IsRequired();
             assignment.HasOne<User>().WithMany().HasForeignKey(a => a.InstructorId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Repository>(repository =>
+        {
+            repository.HasKey(r => r.Id);
+            repository.HasOne<User>().WithMany().HasForeignKey(r => r.StudentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            repository.HasOne<Assignment>().WithMany().HasForeignKey(r => r.AssignmentId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

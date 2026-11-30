@@ -17,6 +17,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<ISubmissionService, SubmissionService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
+builder.Services.AddScoped<IRepositoryService, RepositoryService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRateLimiter(options =>
 {
@@ -110,6 +111,7 @@ app.MapPost("/login", async (LoginRequest request, MiniGitHubDbContext db, IPass
 
 app.MapSubmissionEndpoints();
 app.MapAssignmentEndpoints();
+app.MapRepositoryEndpoints();
 
 app.Run();
 

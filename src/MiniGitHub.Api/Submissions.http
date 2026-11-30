@@ -3,6 +3,7 @@
 @instructorToken = replace-with-instructor-access-token
 @submissionId = replace-with-submission-id
 @assignmentId = replace-with-assignment-id
+@repositoryId = replace-with-repository-id
 
 ### Sign in with an account ID and password
 POST {{baseUrl}}/login
@@ -34,6 +35,14 @@ Content-Type: application/json
 
 ### Retrieve an assignment
 GET {{baseUrl}}/assignments/{{assignmentId}}
+Authorization: Bearer {{studentToken}}
+
+### Accept an assignment as a student (creates a repository record)
+POST {{baseUrl}}/assignments/{{assignmentId}}/accept
+Authorization: Bearer {{studentToken}}
+
+### View a repository record as its student or an instructor
+GET {{baseUrl}}/repositories/{{repositoryId}}
 Authorization: Bearer {{studentToken}}
 
 ### Submit a repository as a student

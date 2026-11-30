@@ -2,7 +2,7 @@
 
 A small assignment-management system built for **SENG 3000 — Software Architecture and Design**. Instructors create assignments, students accept them and submit repository URLs, and instructors review the submissions.
 
-> **Status:** Early development. Accounts, basic assignments, submissions, and review status are implemented; the client is planned.
+> **Status:** Early development. Accounts, basic assignments, assignment acceptance, submissions, and review status are implemented; the client is planned.
 
 ## Features
 
@@ -11,7 +11,8 @@ A small assignment-management system built for **SENG 3000 — Software Architec
 - Students can submit repository URLs; Instructors can mark submissions as reviewed
 - Submission responses indicate whether they were submitted late
 - Students can resubmit; their history and latest submission timestamp are retained
-- Planned: assignment acceptance and the client
+- Students can accept assignments, which creates a repository record for them
+- Planned: the client
 
 The API uses password-based sign-in and role-based authorization for submissions.
 However, anyone can create an Instructor account, so this is not secure Instructor
@@ -41,7 +42,8 @@ flowchart LR
     worker -->|repository + notification records| db
 ```
 
-Assignment acceptance, the queue, background worker, and Blazor client are not implemented yet.
+Assignment acceptance creates the repository record directly in the API request. The queue, background worker,
+notification records, and Blazor client are not implemented yet.
 
 ## Project Structure
 
@@ -105,6 +107,12 @@ it must be an ISO 8601 date and time with seconds and an explicit offset, such a
 Authenticated users can retrieve it with `GET /assignments/{id}`.
 The creating Instructor can set or change it with `PATCH /assignments/{id}/due-date`
 and `{"dueAt":"2027-02-01T23:59:00Z"}`.
+
+An authenticated Student accepts an assignment with `POST /assignments/{id}/accept`
+(no body). This creates a repository record linking the student to the assignment and
+returns `201 Created` with its `id`, `studentId`, `assignmentId`, and server-recorded
+`createdAt`. Unknown assignments return 404 and Instructors receive 403. The student who
+owns it, or any Instructor, can read it with `GET /repositories/{id}`; other students receive 403.
 
 An authenticated Student can `POST /submissions` with
 `{"assignmentId":"<assignment-id>","repositoryUrl":"https://example.com/repository"}`.
