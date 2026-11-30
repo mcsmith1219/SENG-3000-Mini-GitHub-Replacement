@@ -1,0 +1,67 @@
+@baseUrl = http://localhost:5035
+@studentToken = replace-with-student-access-token
+@instructorToken = replace-with-instructor-access-token
+@submissionId = replace-with-submission-id
+@assignmentId = replace-with-assignment-id
+
+### Sign in with an account ID and password
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+  "userId": "00000000-0000-0000-0000-000000000000",
+  "password": "replace-with-password"
+}
+
+### Create an assignment as an instructor
+POST {{baseUrl}}/assignments
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "title": "Assignment 1",
+  "dueAt": "2027-01-30T23:59:00Z"
+}
+
+### Set or change a deadline as the creating instructor
+PATCH {{baseUrl}}/assignments/{{assignmentId}}/due-date
+Authorization: Bearer {{instructorToken}}
+Content-Type: application/json
+
+{
+  "dueAt": "2027-02-01T23:59:00Z"
+}
+
+### Retrieve an assignment
+GET {{baseUrl}}/assignments/{{assignmentId}}
+Authorization: Bearer {{studentToken}}
+
+### Submit a repository as a student
+POST {{baseUrl}}/submissions
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "assignmentId": "{{assignmentId}}",
+  "repositoryUrl": "https://example.com/student/repository"
+}
+
+### List submissions as the instructor who created the assignment
+GET {{baseUrl}}/assignments/{{assignmentId}}/submissions
+Authorization: Bearer {{instructorToken}}
+
+### A missing assignment returns 404
+GET {{baseUrl}}/assignments/00000000-0000-0000-0000-000000000000/submissions
+Authorization: Bearer {{instructorToken}}
+
+### View a submission as its student or an instructor
+GET {{baseUrl}}/submissions/{{submissionId}}
+Authorization: Bearer {{instructorToken}}
+
+### Mark a submission reviewed as an instructor
+PATCH {{baseUrl}}/submissions/{{submissionId}}/review
+Authorization: Bearer {{instructorToken}}
+
+### A missing submission returns 404 for an instructor
+PATCH {{baseUrl}}/submissions/00000000-0000-0000-0000-000000000000/review
+Authorization: Bearer {{instructorToken}}

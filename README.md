@@ -2,15 +2,21 @@
 
 A small assignment-management system built for **SENG 3000 — Software Architecture and Design**. Instructors create assignments, students accept them and submit repository URLs, and instructors review the submissions.
 
-> **Status:** Planning. Development has not started yet.
+> **Status:** Early development. Accounts, basic assignments, submissions, and review status are implemented; the client is planned.
 
 ## Features
 
-- Instructor and Student accounts
-- Create and browse assignments
-- Accept an assignment (a repository record is created in the background)
-- Submit a repository URL, with on-time/late detection
-- Review submissions and view submission history
+- Create account records with an Instructor or Student role
+- Instructors can create assignments and list their submissions
+- Students can submit repository URLs; Instructors can mark submissions as reviewed
+- Submission responses indicate whether they were submitted late
+- Planned: assignment acceptance and the client
+
+The API uses password-based sign-in and role-based authorization for submissions.
+However, anyone can create an Instructor account, so this is not secure Instructor
+provisioning. Do not expose it to untrusted users. Use HTTPS when sending passwords
+or bearer tokens, and configure persistent, protected ASP.NET Core data-protection
+keys for the deployment.
 
 Requirements and user stories are tracked on the project's issue board.
 
@@ -21,7 +27,7 @@ Requirements and user stories are tracked on the project's issue board.
 - `BackgroundService` with an in-memory queue for asynchronous processing
 - Blazor client
 
-## Architecture
+## Planned Architecture
 
 The solution uses a layered architecture (Presentation, Application, Domain, Infrastructure), with all dependencies pointing toward the Domain layer.
 
@@ -34,23 +40,17 @@ flowchart LR
     worker -->|repository + notification records| db
 ```
 
-Accepting an assignment is handled asynchronously. The API puts an `AssignmentAccepted` event on a queue and responds right away. A background worker then creates the repository and notification records.
+Assignment acceptance, the queue, background worker, and Blazor client are not implemented yet.
 
 ## Project Structure
 
 ```text
 mini-github-replacement/
 ├── src/
-│   ├── MiniGitHub.Api/              # Presentation: Web API
-│   ├── MiniGitHub.Web/              # Presentation: Blazor client
-│   ├── MiniGitHub.Application/      # Use cases and interfaces
+│   ├── MiniGitHub.Api/              # Web API
 │   ├── MiniGitHub.Domain/           # Entities and domain rules
-│   └── MiniGitHub.Infrastructure/   # EF Core, repositories, queue, background worker
-├── tests/
-├── docs/
-│   ├── adr/                         # Architecture Decision Records
-│   ├── architecture/                # Container diagram
-│   └── quality-attributes.md        # Quality attribute scenario
+│   └── MiniGitHub.Infrastructure/   # EF Core and SQLite
+├── tests/                           # API integration tests
 └── MiniGitHub.sln
 ```
 
@@ -58,8 +58,7 @@ mini-github-replacement/
 
 ### Prerequisites
 
-- [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later
-- EF Core CLI: `dotnet tool install --global dotnet-ef`
+- [.NET SDK](https://dotnet.microsoft.com/download) 10.0 or later
 
 ### Setup
 
@@ -68,27 +67,79 @@ git clone <repository-url>
 cd mini-github-replacement
 dotnet restore
 
-# Create the SQLite database
-dotnet ef database update --project src/MiniGitHub.Infrastructure --startup-project src/MiniGitHub.Api
-
-# Run the API (also hosts the background worker)
+# Run the API
 dotnet run --project src/MiniGitHub.Api
-
-# Run the Blazor client in a second terminal
-dotnet run --project src/MiniGitHub.Web
 ```
+
+The API creates `minigithub.db` automatically in its working directory. Override the
+`ConnectionStrings:MiniGitHub` configuration setting to use another SQLite database.
+EF Core migrations are applied on startup, including an upgrade from the original
+`EnsureCreated` user schema. Back up existing databases before upgrading.
+
+### Create an account
+
+Send `POST /users` with JSON such as:
+
+```json
+{"name":"Alex","role":"Student","password":"example-password"}
+```
+
+`name` must not be blank, and `role` must be exactly `Instructor` or `Student`.
+The response is `201 Created` with an `id`, `name`, and `role`. Retrieve the
+record using `GET /users/{id}`. Invalid input returns `400 Bad Request`.
+Passwords are optional for backward compatibility. If supplied, they must be
+8–128 characters and not blank. Accounts created without one cannot sign in;
+there is currently no password recovery or password-setting flow.
+
+### Submit and review
+
+Sign in using `POST /login` with `{"userId":"<account-id>","password":"<password>"}`.
+Use the returned `accessToken` as `Authorization: Bearer <accessToken>`.
+Login is limited to five attempts per IP per minute per API instance.
+
+An authenticated Instructor creates an assignment using `POST /assignments` with
+`{"title":"Assignment 1","dueAt":"2027-01-30T23:59:00Z"}`. A due date is required;
+it must be an ISO 8601 date and time with seconds and an explicit offset, such as
+`Z` or `-05:00`. The response includes the due date, ID, and creator's ID.
+Authenticated users can retrieve it with `GET /assignments/{id}`.
+The creating Instructor can set or change it with `PATCH /assignments/{id}/due-date`
+and `{"dueAt":"2027-02-01T23:59:00Z"}`.
+
+An authenticated Student can `POST /submissions` with
+`{"assignmentId":"<assignment-id>","repositoryUrl":"https://example.com/repository"}`.
+An assignment ID is required and must identify an existing assignment. The response includes an
+ID and `isReviewed: false`. The student or an Instructor can read the record at
+`GET /submissions/{id}`. An authenticated Instructor marks it reviewed with
+`PATCH /submissions/{id}/review`; the response and subsequent reads show
+`isReviewed: true`. Reviewing again is safe. Unknown submission IDs return 404;
+unauthenticated requests return 401 and the wrong role returns 403.
+
+The creating Instructor can list all submissions for an assignment with
+`GET /assignments/{id}/submissions`. This returns an array containing student IDs,
+repository URLs, and review statuses, or an empty array if there are no submissions.
+Unknown assignments return 404; another Instructor receives 403. The existing
+individual submission read and review endpoints still permit any Instructor.
+
+The server records `submittedAt` in UTC; clients cannot choose the submission time.
+Submission responses include `submittedAt`, the current assignment `dueAt`, and
+`isLate`: `false` means submitted on or before the deadline, and `true` means after.
+Changing an assignment's due date changes the reported timing for its submissions.
+Assignments created before due dates were introduced have no due date; their owner
+must set one before new submissions can be accepted (otherwise the API returns 409).
+Existing submissions have no recorded timestamp, so their `submittedAt` and
+`isLate` remain `null` rather than an invented status.
+
+Submissions created before assignments were introduced remain unlinked and do not
+appear in assignment lists. They remain accessible through their individual IDs.
+There is currently no flow to link them to an assignment. See
+[Submissions.http](src/MiniGitHub.Api/Submissions.http) for example requests.
+In development, the OpenAPI document is available at `/openapi/v1.json`.
 
 ### Tests
 
 ```bash
 dotnet test
 ```
-
-## Documentation
-
-- [Architecture diagram](docs/architecture/)
-- [Architecture Decision Records](docs/adr/)
-- [Quality attribute analysis](docs/quality-attributes.md)
 
 ## Team
 
