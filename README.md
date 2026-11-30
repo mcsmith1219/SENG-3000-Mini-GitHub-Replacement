@@ -113,6 +113,9 @@ An authenticated Student accepts an assignment with `POST /assignments/{id}/acce
 returns `201 Created` with its `id`, `studentId`, `assignmentId`, and server-recorded
 `createdAt`. Unknown assignments return 404 and Instructors receive 403. The student who
 owns it, or any Instructor, can read it with `GET /repositories/{id}`; other students receive 403.
+Each student can accept an assignment only once: accepting it again returns `409 Conflict`
+with the existing `repositoryId`, and no duplicate record is created. A unique database index
+on student and assignment also blocks duplicates from simultaneous requests.
 
 An authenticated Student can `POST /submissions` with
 `{"assignmentId":"<assignment-id>","repositoryUrl":"https://example.com/repository"}`.

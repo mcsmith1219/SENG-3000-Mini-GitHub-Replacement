@@ -59,7 +59,8 @@ namespace MiniGitHub.Infrastructure.Migrations
 
                     b.HasIndex("AssignmentId");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("StudentId", "AssignmentId")
+                        .IsUnique();
 
                     b.ToTable("Repositories");
                 });

@@ -39,6 +39,7 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
         modelBuilder.Entity<Repository>(repository =>
         {
             repository.HasKey(r => r.Id);
+            repository.HasIndex(r => new { r.StudentId, r.AssignmentId }).IsUnique();
             repository.HasOne<User>().WithMany().HasForeignKey(r => r.StudentId)
                 .OnDelete(DeleteBehavior.Restrict);
             repository.HasOne<Assignment>().WithMany().HasForeignKey(r => r.AssignmentId)

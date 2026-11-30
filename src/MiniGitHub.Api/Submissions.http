@@ -41,6 +41,10 @@ Authorization: Bearer {{studentToken}}
 POST {{baseUrl}}/assignments/{{assignmentId}}/accept
 Authorization: Bearer {{studentToken}}
 
+### Accepting the same assignment again returns 409 Conflict
+POST {{baseUrl}}/assignments/{{assignmentId}}/accept
+Authorization: Bearer {{studentToken}}
+
 ### View a repository record as its student or an instructor
 GET {{baseUrl}}/repositories/{{repositoryId}}
 Authorization: Bearer {{studentToken}}
