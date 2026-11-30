@@ -10,8 +10,8 @@ public sealed class Submission
             throw new ArgumentException("A student is required.", nameof(studentId));
         if (assignmentId == Guid.Empty)
             throw new ArgumentException("An assignment is required.", nameof(assignmentId));
-        if (!Uri.TryCreate(repositoryUrl, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        repositoryUrl = repositoryUrl?.Trim()!;
+        if (!IsValidRepositoryUrl(repositoryUrl))
             throw new ArgumentException("An HTTP or HTTPS repository URL is required.", nameof(repositoryUrl));
 
         Id = Guid.NewGuid();
@@ -20,6 +20,15 @@ public sealed class Submission
         RepositoryUrl = repositoryUrl;
         SubmittedAt = submittedAt.ToUniversalTime();
     }
+
+    public const int MaxRepositoryUrlLength = 2048;
+
+    /// <summary>True when the value is an absolute HTTP or HTTPS URL no longer than <see cref="MaxRepositoryUrlLength"/>.</summary>
+    public static bool IsValidRepositoryUrl(string? repositoryUrl) =>
+        !string.IsNullOrWhiteSpace(repositoryUrl) &&
+        repositoryUrl.Length <= MaxRepositoryUrlLength &&
+        Uri.TryCreate(repositoryUrl, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }

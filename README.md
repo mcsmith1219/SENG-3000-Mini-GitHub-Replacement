@@ -108,7 +108,8 @@ and `{"dueAt":"2027-02-01T23:59:00Z"}`.
 
 An authenticated Student can `POST /submissions` with
 `{"assignmentId":"<assignment-id>","repositoryUrl":"https://example.com/repository"}`.
-An assignment ID is required and must identify an existing assignment. The response includes an
+The repository URL must be an absolute `http` or `https` URL of at most 2048 characters;
+surrounding whitespace is trimmed. An assignment ID is required and must identify an existing assignment. The response includes an
 ID and `isReviewed: false`. The student or an Instructor can read the record at
 `GET /submissions/{id}`. An authenticated Instructor marks it reviewed with
 `PATCH /submissions/{id}/review`; the response and subsequent reads show

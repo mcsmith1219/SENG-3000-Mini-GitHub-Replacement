@@ -16,15 +16,15 @@ public static class SubmissionEndpoints
                     ["assignmentId"] = ["An assignment ID is required."]
                 });
 
-            if (!Uri.TryCreate(request.RepositoryUrl, UriKind.Absolute, out var url) ||
-                (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
+            var repositoryUrl = request.RepositoryUrl?.Trim();
+            if (!Submission.IsValidRepositoryUrl(repositoryUrl))
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 {
-                    ["repositoryUrl"] = ["An absolute HTTP or HTTPS repository URL is required."]
+                    ["repositoryUrl"] = [$"An absolute HTTP or HTTPS repository URL of at most {Submission.MaxRepositoryUrlLength} characters is required."]
                 });
 
             var studentId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var result = await service.CreateAsync(studentId, request.AssignmentId.Value, request.RepositoryUrl!, ct);
+            var result = await service.CreateAsync(studentId, request.AssignmentId.Value, repositoryUrl!, ct);
             if (result.Status == SubmissionCreationStatus.AssignmentNotFound)
                 return TypedResults.NotFound();
             if (result.Status == SubmissionCreationStatus.DeadlineMissing)
