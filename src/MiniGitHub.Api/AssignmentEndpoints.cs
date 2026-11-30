@@ -60,6 +60,29 @@ public static class AssignmentEndpoints
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
           .WithSummary("List submissions for an assignment")
           .WithDescription("Returns all submissions for the assignment to its creating instructor.");
+
+        app.MapGet("/assignments/{id:guid}/submissions/latest", async Task<Results<Ok<IReadOnlyList<SubmissionResponse>>, NotFound, ForbidHttpResult>> (
+            Guid id, ClaimsPrincipal principal, IAssignmentService service, CancellationToken ct) =>
+        {
+            var assignment = await service.GetAsync(id, ct);
+            if (assignment is null)
+                return TypedResults.NotFound();
+            if (assignment.InstructorId != Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!))
+                return TypedResults.Forbid();
+            return TypedResults.Ok(await service.GetLatestSubmissionsAsync(id, ct));
+        }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
+          .WithSummary("List each student's latest submission for an assignment")
+          .WithDescription("Returns only the most recent submission from each student, to the assignment's creating instructor.");
+
+        app.MapGet("/assignments/{id:guid}/submissions/mine", async Task<Results<Ok<SubmissionHistoryResponse>, NotFound>> (
+            Guid id, ClaimsPrincipal principal, ISubmissionService service, CancellationToken ct) =>
+        {
+            var studentId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var history = await service.GetHistoryAsync(id, studentId, ct);
+            return history is null ? TypedResults.NotFound() : TypedResults.Ok(history);
+        }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Student)))
+          .WithSummary("Get the signed-in student's submission history for an assignment")
+          .WithDescription("Returns every submission the student made for the assignment, newest first, plus the latest submission and its timestamp.");
     }
 
     private static bool TryParseDueAt(string? value, out DateTimeOffset dueAt) =>

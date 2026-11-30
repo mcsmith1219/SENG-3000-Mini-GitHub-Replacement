@@ -75,3 +75,8 @@ public sealed record SubmissionResponse(
             submission.AssignmentId, submission.SubmittedAt, dueAt, isLate);
     }
 }
+
+/// <summary>A student's submissions for one assignment, newest first, with the latest one retained.</summary>
+public sealed record SubmissionHistoryResponse(
+    Guid AssignmentId, Guid StudentId, int SubmissionCount, DateTimeOffset? LatestSubmittedAt,
+    SubmissionResponse? Latest, IReadOnlyList<SubmissionResponse> Submissions);

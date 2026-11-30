@@ -8,6 +8,7 @@ public interface IAssignmentService
     Task<AssignmentResponse?> GetAsync(Guid id, CancellationToken ct);
     Task<AssignmentResponse?> SetDueAtAsync(Guid id, DateTimeOffset dueAt, CancellationToken ct);
     Task<IReadOnlyList<SubmissionResponse>> GetSubmissionsAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlyList<SubmissionResponse>> GetLatestSubmissionsAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class AssignmentService(MiniGitHubDbContext db) : IAssignmentService
@@ -39,5 +40,15 @@ public sealed class AssignmentService(MiniGitHubDbContext db) : IAssignmentServi
         var submissions = await db.Submissions.AsNoTracking().Include(s => s.Assignment)
             .Where(s => s.AssignmentId == id).OrderBy(s => s.Id).ToListAsync(ct);
         return submissions.Select(SubmissionResponse.FromSubmission).ToList();
+    }
+
+    public async Task<IReadOnlyList<SubmissionResponse>> GetLatestSubmissionsAsync(Guid id, CancellationToken ct)
+    {
+        var submissions = await db.Submissions.AsNoTracking().Include(s => s.Assignment)
+            .Where(s => s.AssignmentId == id).ToListAsync(ct);
+        return submissions.GroupBy(s => s.StudentId)
+            .Select(g => SubmissionOrdering.NewestFirst(g).First())
+            .OrderBy(s => s.StudentId)
+            .Select(SubmissionResponse.FromSubmission).ToList();
     }
 }

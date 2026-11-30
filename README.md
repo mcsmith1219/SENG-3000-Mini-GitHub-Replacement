@@ -10,6 +10,7 @@ A small assignment-management system built for **SENG 3000 — Software Architec
 - Instructors can create assignments and list their submissions
 - Students can submit repository URLs; Instructors can mark submissions as reviewed
 - Submission responses indicate whether they were submitted late
+- Students can resubmit; their history and latest submission timestamp are retained
 - Planned: assignment acceptance and the client
 
 The API uses password-based sign-in and role-based authorization for submissions.
@@ -119,6 +120,14 @@ The creating Instructor can list all submissions for an assignment with
 repository URLs, and review statuses, or an empty array if there are no submissions.
 Unknown assignments return 404; another Instructor receives 403. The existing
 individual submission read and review endpoints still permit any Instructor.
+
+Students may submit more than once for the same assignment; every submission is kept
+with its own `submittedAt`. A Student reads their own history with
+`GET /assignments/{id}/submissions/mine`, which returns `submissionCount`, the `latest`
+submission, its `latestSubmittedAt`, and all of their `submissions` newest first.
+The creating Instructor can list only each student's most recent submission with
+`GET /assignments/{id}/submissions/latest`, so the latest version is the one considered.
+Submissions without a recorded timestamp sort after timestamped ones.
 
 The server records `submittedAt` in UTC; clients cannot choose the submission time.
 Submission responses include `submittedAt`, the current assignment `dueAt`, and

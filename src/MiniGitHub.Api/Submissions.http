@@ -50,6 +50,14 @@ Content-Type: application/json
 GET {{baseUrl}}/assignments/{{assignmentId}}/submissions
 Authorization: Bearer {{instructorToken}}
 
+### View your own submission history (newest first) as a student
+GET {{baseUrl}}/assignments/{{assignmentId}}/submissions/mine
+Authorization: Bearer {{studentToken}}
+
+### List each student's latest submission as the creating instructor
+GET {{baseUrl}}/assignments/{{assignmentId}}/submissions/latest
+Authorization: Bearer {{instructorToken}}
+
 ### A missing assignment returns 404
 GET {{baseUrl}}/assignments/00000000-0000-0000-0000-000000000000/submissions
 Authorization: Bearer {{instructorToken}}

@@ -7,6 +7,7 @@ public interface ISubmissionService
     Task<SubmissionCreationResult> CreateAsync(Guid studentId, Guid assignmentId, string repositoryUrl, CancellationToken ct);
     Task<SubmissionResponse?> GetAsync(Guid id, CancellationToken ct);
     Task<SubmissionResponse?> MarkReviewedAsync(Guid id, CancellationToken ct);
+    Task<SubmissionHistoryResponse?> GetHistoryAsync(Guid assignmentId, Guid studentId, CancellationToken ct);
 }
 
 public enum SubmissionCreationStatus { Created, AssignmentNotFound, DeadlineMissing }
@@ -43,4 +44,27 @@ public sealed class SubmissionService(MiniGitHubDbContext db, TimeProvider clock
         await db.SaveChangesAsync(ct);
         return SubmissionResponse.FromSubmission(submission);
     }
+
+    public async Task<SubmissionHistoryResponse?> GetHistoryAsync(Guid assignmentId, Guid studentId, CancellationToken ct)
+    {
+        if (!await db.Assignments.AnyAsync(a => a.Id == assignmentId, ct))
+            return null;
+        var submissions = await db.Submissions.AsNoTracking().Include(s => s.Assignment)
+            .Where(s => s.AssignmentId == assignmentId && s.StudentId == studentId).ToListAsync(ct);
+        var history = SubmissionOrdering.NewestFirst(submissions).Select(SubmissionResponse.FromSubmission).ToList();
+        var latest = history.FirstOrDefault();
+        return new SubmissionHistoryResponse(assignmentId, studentId, history.Count, latest?.SubmittedAt, latest, history);
+    }
+}
+
+public static class SubmissionOrdering
+{
+    /// <summary>
+    /// Orders submissions from most recent to oldest. Submissions without a recorded timestamp
+    /// (created before timing was tracked) come last; ties are broken by ID so the order is stable.
+    /// </summary>
+    public static IEnumerable<Submission> NewestFirst(IEnumerable<Submission> submissions) =>
+        submissions.OrderByDescending(s => s.SubmittedAt.HasValue)
+            .ThenByDescending(s => s.SubmittedAt)
+            .ThenByDescending(s => s.Id);
 }
