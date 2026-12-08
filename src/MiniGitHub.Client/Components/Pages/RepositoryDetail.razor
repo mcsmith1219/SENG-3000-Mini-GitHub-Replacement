@@ -17,9 +17,9 @@ else
     <div class="page-head">
         <div class="page-head-inner">
             <div class="page-head-row" style="margin:0;align-items:center">
-                <div class="title-line" style="font-size:20px;line-height:28px">
+                <div class="repo-title">
                     <Icon Name="repo" Size="20" />
-                    <span>@Format.Slug(_owner)</span><span class="muted">/</span><strong style="color:var(--text-link)">@Format.Slug(_assignment.Title)</strong>
+                    <a href="@(Session.IsStudent ? "repositories" : $"assignments/{_assignment.Id}/review")">@Format.Slug(_owner)</a><span class="muted">/</span><strong style="color:var(--text-link)">@Format.Slug(_assignment.Title)</strong>
                     <span class="pill">Private</span>
                 </div>
                 <div class="actions">
@@ -36,24 +36,47 @@ else
             <div class="tabs">
                 <button class="tab @(_tab == "code" ? "active" : "")" @onclick='() => _tab = "code"'>Code</button>
                 <button class="tab @(_tab == "submissions" ? "active" : "")" @onclick='() => _tab = "submissions"'>Submissions <span class="counter">@_submissions.Count</span></button>
+                <button class="tab @(_tab == "feedback" ? "active" : "")" @onclick='() => _tab = "feedback"'>Feedback <span class="counter">@Reviewed.Count</span></button>
             </div>
         </div>
     </div>
 
     <div class="page">
-        <div class="cols">
+        <div class="cols tight">
             <section class="main">
                 @if (_tab == "code")
                 {
                     <div class="row">
-                        <span class="btn secondary sm" style="pointer-events:none"><Icon Name="branch" Size="14" /> main</span>
-                        <span class="small muted">Repository record created by the acceptance worker</span>
+                        <span class="btn secondary sm" style="pointer-events:none"><Icon Name="branch" Size="14" /> main <Icon Name="chevron-down" Size="10" /></span>
+                        <span class="small muted grow">@_submissions.Count submission@(_submissions.Count == 1 ? "" : "s") · created by the acceptance worker</span>
+                        <div class="dropdown">
+                            <button class="btn sm" @onclick="() => _showCode = !_showCode">Code <Icon Name="chevron-down" Size="10" /></button>
+                            @if (_showCode)
+                            {
+                                <div class="dropdown-panel">
+                                    <header>Latest submitted URL</header>
+                                    <div style="padding:12px 16px" class="stack">
+                                        @if (_submissions.FirstOrDefault() is { } top)
+                                        {
+                                            <div class="account-id"><span class="grow">@top.RepositoryUrl</span>
+                                                <button class="btn secondary sm" @onclick="() => Copy(top.RepositoryUrl)"><Icon Name="copy" Size="14" /> @(_copied ? "Copied" : "Copy")</button>
+                                            </div>
+                                            <a class="small" href="@top.RepositoryUrl" target="_blank" rel="noopener noreferrer">Open on the Git host <Icon Name="external" Size="12" /></a>
+                                        }
+                                        else
+                                        {
+                                            <span class="small muted">Nothing submitted yet.</span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
                     </div>
                     <div class="card">
                         <div class="card-head" style="background:var(--brand-haze)">
                             <span class="avatar sm">@Format.Initials(_owner)</span>
                             <span class="strong">@Format.Slug(_owner)</span>
-                            <span class="grow muted small">Accepted @_assignment.Title</span>
+                            <span class="grow muted small">@(_submissions.FirstOrDefault() is { } last ? $"Submitted attempt #{_submissions.Count}" : $"Accepted {_assignment.Title}")</span>
                             <span class="mono small muted">@Format.ShortId(_repo.Id) · @Format.Ago(_repo.CreatedAt)</span>
                         </div>
                         @if (_submissions.Count == 0)
@@ -74,10 +97,31 @@ else
                         <div class="card-head"><Icon Name="book" /> <span class="title" style="font-size:14px">README.md</span></div>
                         <div class="card-body stack">
                             <h2 class="page-title sm" style="border-bottom:1px solid var(--border-default);padding-bottom:8px">@_assignment.Title</h2>
-                            <div class="prose">@_assignment.Description</div>
+                            <div class="md">@Markdown.Render(_assignment.Description)</div>
                             <div class="code-block">POST /assignments/@_assignment.Id/accept  →  202 Accepted
 GET  /acceptances/{id}  →  Completed · repository @Format.ShortId(_repo.Id)</div>
                         </div>
+                    </div>
+                }
+                else if (_tab == "feedback")
+                {
+                    <div class="card">
+                        <div class="card-head"><span class="title" style="font-size:14px">Instructor feedback</span></div>
+                        @if (Reviewed.Count == 0)
+                        {
+                            <div class="empty small">No submissions have been reviewed yet.</div>
+                        }
+                        @foreach (var s in Reviewed)
+                        {
+                            <div class="list-row">
+                                <span class="avatar sm">@Format.Initials(_instructor)</span>
+                                <div class="grow">
+                                    <div class="strong">@_instructor reviewed attempt #@(_submissions.Count - _submissions.IndexOf(s))</div>
+                                    <a class="mono small truncate" style="max-width:520px" href="@s.RepositoryUrl" target="_blank" rel="noopener noreferrer">@s.RepositoryUrl</a>
+                                </div>
+                                <SubmissionBadges Submission="s" />
+                            </div>
+                        }
                     </div>
                 }
                 else
@@ -110,6 +154,16 @@ GET  /acceptances/{id}  →  Completed · repository @Format.ShortId(_repo.Id)</
                         <div class="small muted">Nothing submitted yet.</div>
                     }
                 </div>
+                @if (Reviewed.FirstOrDefault() is { } fb)
+                {
+                    <div class="card feedback card-body stack" style="gap:8px">
+                        <div class="row" style="gap:8px">
+                            <span class="avatar sm">@Format.Initials(_instructor)</span>
+                            <span class="strong">@_instructor · on @_assignment.Title</span>
+                        </div>
+                        <div class="small">Reviewed attempt #@(_submissions.Count - _submissions.IndexOf(fb)), submitted @Format.Short(fb.SubmittedAt) (@(fb.IsLate == true ? "late" : "on time")).</div>
+                    </div>
+                }
             </aside>
         </div>
     </div>
@@ -125,6 +179,19 @@ GET  /acceptances/{id}  →  Completed · repository @Format.ShortId(_repo.Id)</
     private string? _name;
     private string _tab = "code";
     private bool _loading = true;
+    private bool _showCode;
+    private bool _copied;
+    private string _instructor = "Instructor";
+
+    private List<SubmissionDto> Reviewed => _submissions.Where(s => s.IsReviewed).ToList();
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private async Task Copy(string text)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _copied = true; }
+        catch (JSException) { }
+    }
 
     private SubmissionHistoryDto History => new(_assignment!.Id, _repo!.StudentId, _submissions.Count,
         _submissions.FirstOrDefault()?.SubmittedAt, _submissions.FirstOrDefault(), _submissions);
@@ -138,6 +205,8 @@ GET  /acceptances/{id}  →  Completed · repository @Format.ShortId(_repo.Id)</
             {
                 _assignment = await Api.GetAssignmentAsync(_repo.AssignmentId);
                 _owner = (await Api.GetUserAsync(_repo.StudentId))?.Name ?? "student";
+                if (_assignment is not null)
+                    _instructor = (await Api.GetUserAsync(_assignment.InstructorId))?.Name ?? "Instructor";
                 _name = _assignment is null ? null : Format.RepoName(_owner, _assignment.Title);
                 if (Session.IsStudent)
                     _submissions = (await Api.GetMyHistoryAsync(_repo.AssignmentId))?.Submissions.ToList() ?? [];

@@ -70,7 +70,7 @@
                             <a class="title-link" href="@(mine ? $"assignments/{a.Id}/review" : $"assignments/{a.Id}")">@a.Title</a>
                             @if (mine) { <span class="status accepted">Posted by you</span> }
                         </div>
-                        <div class="clamp">@a.Description</div>
+                        <div class="clamp">@Markdown.PlainText(a.Description)</div>
                         <div class="meta">Due @Format.Due(a.DueAt) @Format.CourseZoneLabel · posted by @_names.GetValueOrDefault(a.InstructorId, "an instructor")</div>
                     </div>
                     @if (mine)

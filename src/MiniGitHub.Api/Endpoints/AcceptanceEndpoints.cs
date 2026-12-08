@@ -42,6 +42,15 @@ public static class AcceptanceEndpoints
             .WithSummary("List the signed-in student's assignment acceptances, newest first")
             .WithDescription("Lets a client show which assignments the student has accepted and whether each repository is ready.");
 
+        app.MapGet("/assignments/{id:guid}/acceptances", async Task<Results<Ok<IReadOnlyList<AcceptanceResponse>>, NotFound>> (
+            Guid id, IAcceptanceService service, CancellationToken ct) =>
+        {
+            var list = await service.ListForAssignmentAsync(id, ct);
+            return list is null ? TypedResults.NotFound() : TypedResults.Ok(list);
+        }).RequireAuthorization()
+          .WithSummary("List who has accepted an assignment")
+          .WithDescription("Lets the class and the instructor see how many students accepted, oldest first. Account names are already public through GET /users/{id}.");
+
         app.MapGet("/acceptances/{id:guid}", async Task<Results<Ok<AcceptanceResponse>, NotFound, ForbidHttpResult>> (
             Guid id, ClaimsPrincipal principal, IAcceptanceService service, CancellationToken ct) =>
         {

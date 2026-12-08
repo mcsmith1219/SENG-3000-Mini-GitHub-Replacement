@@ -45,6 +45,8 @@ public interface IAcceptanceRepository
     Task<IReadOnlyList<AssignmentAcceptance>> ListPendingAsync(CancellationToken ct);
     /// <summary>The student's acceptances, newest first.</summary>
     Task<IReadOnlyList<AssignmentAcceptance>> ListForStudentAsync(Guid studentId, CancellationToken ct);
+    /// <summary>Everyone's acceptances of the assignment, oldest first.</summary>
+    Task<IReadOnlyList<AssignmentAcceptance>> ListForAssignmentAsync(Guid assignmentId, CancellationToken ct);
     void Add(AssignmentAcceptance acceptance);
 }
 

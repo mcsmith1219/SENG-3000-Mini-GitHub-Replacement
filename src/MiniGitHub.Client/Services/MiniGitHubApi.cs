@@ -125,6 +125,13 @@ public sealed class MiniGitHubApi(HttpClient http, AuthSession session, Navigati
     public async Task<IReadOnlyList<AcceptanceDto>> ListMyAcceptancesAsync() =>
         (await SendAsync<List<AcceptanceDto>>(HttpMethod.Get, "/acceptances"))!;
 
+    /// <summary>Who has accepted the assignment, oldest first.</summary>
+    public async Task<IReadOnlyList<AcceptanceDto>> ListAssignmentAcceptancesAsync(Guid assignmentId)
+    {
+        try { return (await SendAsync<List<AcceptanceDto>>(HttpMethod.Get, $"/assignments/{assignmentId}/acceptances"))!; }
+        catch (ApiException ex) when (ex.StatusCode == 404) { return []; }
+    }
+
     public async Task<RepositoryDto?> GetRepositoryAsync(Guid id)
     {
         try { return await SendAsync<RepositoryDto>(HttpMethod.Get, $"/repositories/{id}"); }

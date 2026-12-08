@@ -69,7 +69,7 @@
                                         <span class="status">Open</span>
                                     }
                                 </div>
-                                <div class="clamp">@a.Description</div>
+                                <div class="clamp">@Markdown.PlainText(a.Description)</div>
                                 <div class="meta">Due @Format.Due(a.DueAt) @Format.CourseZoneLabel · @latest.Count student@(latest.Count == 1 ? "" : "s") submitted · @waiting waiting for review</div>
                             </div>
                             <a class="btn @(waiting > 0 ? "" : "secondary")" href="assignments/@a.Id/review">Review submissions</a>

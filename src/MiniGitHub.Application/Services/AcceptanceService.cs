@@ -13,6 +13,8 @@ public interface IAcceptanceService
     Task<AcceptanceResponse?> GetAsync(Guid id, CancellationToken ct);
     /// <summary>The student's acceptances, newest first.</summary>
     Task<IReadOnlyList<AcceptanceResponse>> ListForStudentAsync(Guid studentId, CancellationToken ct);
+    /// <summary>Who has accepted the assignment, oldest first; null when the assignment does not exist.</summary>
+    Task<IReadOnlyList<AcceptanceResponse>?> ListForAssignmentAsync(Guid assignmentId, CancellationToken ct);
     Task<RepositoryResponse?> GetRepositoryAsync(Guid id, CancellationToken ct);
 }
 
@@ -67,6 +69,13 @@ public sealed class AcceptanceService(
 
     public async Task<IReadOnlyList<AcceptanceResponse>> ListForStudentAsync(Guid studentId, CancellationToken ct) =>
         (await acceptances.ListForStudentAsync(studentId, ct)).Select(AcceptanceResponse.FromAcceptance).ToList();
+
+    public async Task<IReadOnlyList<AcceptanceResponse>?> ListForAssignmentAsync(Guid assignmentId, CancellationToken ct)
+    {
+        if (!await assignments.ExistsAsync(assignmentId, ct))
+            return null;
+        return (await acceptances.ListForAssignmentAsync(assignmentId, ct)).Select(AcceptanceResponse.FromAcceptance).ToList();
+    }
 
     public async Task<RepositoryResponse?> GetRepositoryAsync(Guid id, CancellationToken ct)
     {

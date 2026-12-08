@@ -136,4 +136,38 @@ public class AsyncAcceptanceWorkflowTests
             File.Delete(dbPath);
         }
     }
+
+    [Fact]
+    public async Task Anyone_signed_in_can_see_who_accepted_an_assignment()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"minigithub-{Guid.NewGuid()}.db");
+        try
+        {
+            using var factory = CreateFactory(dbPath);
+            using var client = factory.CreateClient();
+            var (_, instructor) = await CreateUserAndLogin(client, "Instructor");
+            var (firstId, first) = await CreateUserAndLogin(client, "Student");
+            var (secondId, second) = await CreateUserAndLogin(client, "Student");
+
+            UseToken(client, instructor);
+            var assignment = await CreateAssignment(client);
+            Assert.Empty((await client.GetFromJsonAsync<AcceptanceResponse[]>($"/assignments/{assignment}/acceptances"))!);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/assignments/{Guid.NewGuid()}/acceptances")).StatusCode);
+
+            UseToken(client, first);
+            await AcceptAndWait(client, assignment);
+            UseToken(client, second);
+            await AcceptAndWait(client, assignment);
+
+            var list = (await client.GetFromJsonAsync<AcceptanceResponse[]>($"/assignments/{assignment}/acceptances"))!;
+            Assert.Equal(new[] { firstId, secondId }.Order(), list.Select(a => a.StudentId).Order());
+
+            client.DefaultRequestHeaders.Authorization = null;
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/assignments/{assignment}/acceptances")).StatusCode);
+        }
+        finally
+        {
+            File.Delete(dbPath);
+        }
+    }
 }

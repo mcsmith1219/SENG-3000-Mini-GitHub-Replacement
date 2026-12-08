@@ -47,6 +47,7 @@ else
                 <div class="tabs">
                     <button class="tab @(_tab == "overview" ? "active" : "")" @onclick='() => _tab = "overview"'>Overview</button>
                     <button class="tab @(_tab == "submissions" ? "active" : "")" @onclick='() => _tab = "submissions"'>My submissions <span class="counter">@_item.SubmissionCount</span></button>
+                    <button class="tab @(_tab == "repository" ? "active" : "")" @onclick='() => _tab = "repository"'>Repository</button>
                 </div>
             }
             else
@@ -57,19 +58,38 @@ else
     </div>
 
     <div class="page">
-        <div class="cols">
+        <div class="cols tight">
             <section class="main">
                 @if (_tab == "submissions")
                 {
                     <SubmissionHistory History="_item.History" />
                 }
+                else if (_tab == "repository")
+                {
+                    <div class="card">
+                        <div class="card-head"><Icon Name="repo" /> <span class="title" style="font-size:14px">Repository</span></div>
+                        @if (_item.Acceptance?.RepositoryId is { } tabRepoId)
+                        {
+                            <div class="list-row">
+                                <div class="grow">
+                                    <a class="title-link" href="repositories/@tabRepoId">@Format.RepoName(Session.Name, a.Title)</a>
+                                    <div class="meta">Created @Format.When(_item.Acceptance.CompletedAt ?? _item.Acceptance.AcceptedAt) by the acceptance worker · @_item.SubmissionCount submission@(_item.SubmissionCount == 1 ? "" : "s")</div>
+                                </div>
+                                <a class="btn secondary" href="repositories/@tabRepoId">Open repository</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="empty small">Accept the assignment to get your repository.</div>
+                        }
+                    </div>
+                }
                 else
                 {
                     <div class="card">
                         <div class="card-head"><Icon Name="book" /> <span class="title" style="font-size:14px">Assignment brief</span></div>
-                        <div class="card-body stack">
-                            <h2 class="section-title" style="font-size:18px">@a.Title</h2>
-                            <div class="prose">@a.Description</div>
+                        <div class="card-body md" style="padding:24px">
+                            @Markdown.Render(a.Description)
                         </div>
                     </div>
 
@@ -139,7 +159,7 @@ else
                         @if (_item.Acceptance is { } acc)
                         {
                             <dt>Accepted</dt>
-                            <dd>@Format.When(acc.AcceptedAt)</dd>
+                            <dd>@Format.ToCourse(acc.AcceptedAt).ToString("MMM d, yyyy")</dd>
                             <dt>Repository</dt>
                             <dd>
                                 @if (acc.RepositoryId is { } r)
@@ -153,8 +173,25 @@ else
                             </dd>
                         }
                         <dt>Assignment ID</dt>
-                        <dd class="mono" style="font-weight:400;word-break:break-all">@a.Id</dd>
+                        <dd class="mono" style="font-weight:400" title="@a.Id">@a.Id.ToString()[..4]…@a.Id.ToString()[^4..]</dd>
                     </dl>
+                </div>
+                <div class="card card-body stack" style="gap:12px">
+                    <div class="h4">@(Session.IsInstructor ? "Students who accepted" : "Classmates who accepted")</div>
+                    @if (_accepted.Count == 0)
+                    {
+                        <div class="small muted">No one has accepted yet.</div>
+                    }
+                    else
+                    {
+                        <div class="avatar-stack">
+                            @foreach (var name in _accepted.Take(8))
+                            {
+                                <span class="avatar" title="@name">@Format.Initials(name)</span>
+                            }
+                        </div>
+                        <div class="small muted">@_accepted.Count student@(_accepted.Count == 1 ? "" : "s") accepted</div>
+                    }
                 </div>
             </aside>
         </div>
@@ -174,6 +211,7 @@ else
     private string? _submitError;
     private SubmissionDto? _justSubmitted;
     private Timer? _clock;
+    private List<string> _accepted = [];
 
     private bool IsPastDue => _item?.Assignment.DueAt is { } d && d < DateTimeOffset.UtcNow;
 
@@ -194,6 +232,9 @@ else
             if (_item is not null)
             {
                 _instructor = (await Api.GetUserAsync(_item.Assignment.InstructorId))?.Name ?? "an instructor";
+                var acceptances = await Api.ListAssignmentAcceptancesAsync(Id);
+                var names = await Api.GetUserNamesAsync(acceptances.Select(x => x.StudentId));
+                _accepted = acceptances.Select(x => names[x.StudentId]).ToList();
                 if (string.IsNullOrEmpty(_url) && _item.Latest is { } latest)
                     _url = latest.RepositoryUrl;
             }

@@ -5,7 +5,7 @@
             <a class="title-link" href="assignments/@Item.Assignment.Id">@Item.Assignment.Title</a>
             <span class="status @Item.Status.Css">@Item.Status.Text</span>
         </div>
-        <div class="clamp">@Item.Assignment.Description</div>
+        <div class="clamp">@Markdown.PlainText(Item.Assignment.Description)</div>
         <div class="meta">Due @Format.Due(Item.Assignment.DueAt) @Format.CourseZoneLabel@(Item.SubmissionCount > 0 ? $" · {Item.SubmissionCount} attempt{(Item.SubmissionCount == 1 ? "" : "s")}" : "")</div>
     </div>
     @if (!Item.IsAccepted || Item.Acceptance is { IsCompleted: false })

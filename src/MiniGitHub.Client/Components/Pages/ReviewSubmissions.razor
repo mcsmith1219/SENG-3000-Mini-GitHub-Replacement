@@ -1,6 +1,7 @@
 @page "/assignments/{Id:guid}/review"
 @inject MiniGitHubApi Api
 @inject AuthSession Session
+@inject IJSRuntime JS
 
 <PageTitle>Review · @(_assignment?.Title ?? "Assignment") · MiniGitHub</PageTitle>
 
@@ -23,12 +24,13 @@ else
                 <div>
                     <p class="eyebrow purple">Instructor view</p>
                     <h1 class="page-title sm">@_assignment.Title</h1>
-                    <div class="muted">Due @Format.DueLong(_assignment.DueAt) · @_latest.Count student@(_latest.Count == 1 ? "" : "s") submitted</div>
+                    <div class="muted">Due @Format.DueLong(_assignment.DueAt) · @_acceptedCount student@(_acceptedCount == 1 ? "" : "s") accepted · @_latest.Count submitted</div>
                 </div>
                 @if (IsOwner)
                 {
                     <div class="actions">
                         <button class="btn secondary" @onclick="OpenDueDate">Change due date</button>
+                        <button class="btn secondary" disabled="@(_all.Count == 0)" @onclick="ExportCsv">Export CSV</button>
                         <button class="btn" disabled="@(_busy || _latest.All(s => s.IsReviewed))" @onclick="MarkAllLatest">Mark all latest as reviewed</button>
                     </div>
                 }
@@ -50,7 +52,7 @@ else
         else
         {
             <div class="stat-row">
-                <div class="stat" style="--accent:var(--brand-purple)"><div class="value">@_latest.Count</div><div class="label">Students submitted</div></div>
+                <div class="stat" style="--accent:var(--brand-purple)"><div class="value">@SubmittedLabel</div><div class="label">Students submitted</div></div>
                 <div class="stat" style="--accent:var(--brand-gold)"><div class="value">@_latest.Count(s => !s.IsReviewed)</div><div class="label">Waiting for review</div></div>
                 <div class="stat" style="--accent:var(--status-danger)"><div class="value">@_latest.Count(s => s.IsLate == true)</div><div class="label">Submitted late</div></div>
                 <div class="stat" style="--accent:var(--brand-seaweed)"><div class="value">@_latest.Count(s => s.IsReviewed)</div><div class="label">Reviewed</div></div>
@@ -58,10 +60,10 @@ else
 
             <div class="card">
                 <div class="card-head">
-                    <button class="chip @(_view == "latest" ? "active" : "")" @onclick='() => _view = "latest"'>Latest per student <span class="n">@_latest.Count</span></button>
-                    <button class="chip @(_view == "all" ? "active" : "")" @onclick='() => _view = "all"'>All attempts <span class="n">@_all.Count</span></button>
-                    <button class="chip @(_view == "review" ? "active" : "")" @onclick='() => _view = "review"'>Needs review <span class="n">@_latest.Count(s => !s.IsReviewed)</span></button>
-                    <button class="chip @(_view == "late" ? "active" : "")" @onclick='() => _view = "late"'>Late <span class="n">@_latest.Count(s => s.IsLate == true)</span></button>
+                    <button class="chip @(_view == "latest" ? "active" : "")" @onclick='() => SetView("latest")'>Latest per student <span class="n">@_latest.Count</span></button>
+                    <button class="chip @(_view == "all" ? "active" : "")" @onclick='() => SetView("all")'>All attempts <span class="n">@_all.Count</span></button>
+                    <button class="chip @(_view == "review" ? "active" : "")" @onclick='() => SetView("review")'>Needs review <span class="n">@_latest.Count(s => !s.IsReviewed)</span></button>
+                    <button class="chip @(_view == "late" ? "active" : "")" @onclick='() => SetView("late")'>Late <span class="n">@_latest.Count(s => s.IsLate == true)</span></button>
                     <span class="title"></span>
                     <div class="header-search" style="background:var(--bg-canvas);border-color:var(--border-default);color:var(--text-muted);width:240px">
                         <Icon Name="search" />
@@ -87,7 +89,7 @@ else
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var s in Rows)
+                            @foreach (var s in PageRows)
                             {
                                 var attempts = Attempts(s.StudentId);
                                 <tr>
@@ -142,8 +144,19 @@ else
                         </tbody>
                     </table>
                 }
-                <div class="card-foot">
-                    Showing @Rows.Count @(_view == "all" ? "attempts" : "students")@(_view == "all" ? "" : " · only each student's latest submission is considered") · times in Eastern time
+                <div class="card-foot row" style="justify-content:space-between">
+                    <span>Showing @PageRows.Count of @Rows.Count @(_view == "all" ? "attempts" : "students")@(_view == "all" ? "" : " · only each student's latest submission is considered") · times in Eastern time</span>
+                    @if (PageCount > 1)
+                    {
+                        <div class="pager">
+                            <button disabled="@(_page == 0)" @onclick="() => _page--" aria-label="Previous page">‹</button>
+                            @foreach (var page in Enumerable.Range(0, PageCount))
+                            {
+                                <button class="@(page == _page ? "current" : "")" @onclick="() => _page = page">@(page + 1)</button>
+                            }
+                            <button disabled="@(_page >= PageCount - 1)" @onclick="() => _page++" aria-label="Next page">›</button>
+                        </div>
+                    }
                 </div>
             </div>
         }
@@ -191,6 +204,35 @@ else
     private TimeOnly? _dueTime;
     private string? _dueError;
 
+    private const int PageSize = 10;
+    private int _page;
+    private int _acceptedCount;
+    private string SubmittedLabel => _acceptedCount > 0 ? $"{_latest.Count} / {_acceptedCount}" : _latest.Count.ToString();
+
+    private int PageCount => Math.Max(1, (Rows.Count + PageSize - 1) / PageSize);
+    private List<SubmissionDto> PageRows => Rows.Skip(Math.Min(_page, PageCount - 1) * PageSize).Take(PageSize).ToList();
+
+    private void SetView(string view)
+    {
+        _view = view;
+        _page = 0;
+    }
+
+    /// <summary>Downloads every attempt (or only the latest per student) as a CSV file.</summary>
+    private async Task ExportCsv()
+    {
+        static string Cell(string? v) => "\"" + (v ?? "").Replace("\"", "\"\"") + "\"";
+        var rows = _view == "all" ? _all.OrderByDescending(s => s.SubmittedAt) : _latest.AsEnumerable();
+        var lines = new List<string> { "Student,Student ID,Repository URL,Submitted (ET),Timing,Status,Attempts" };
+        lines.AddRange(rows.Select(s => string.Join(',',
+            Cell(Name(s.StudentId)), Cell(s.StudentId.ToString()), Cell(s.RepositoryUrl),
+            Cell(s.SubmittedAt is { } t ? Format.ToCourse(t).ToString("yyyy-MM-dd HH:mm") : ""),
+            Cell(s.IsLate switch { true => "Late", false => "On time", _ => "" }),
+            Cell(s.IsReviewed ? "Reviewed" : "Needs review"),
+            Cell(Attempts(s.StudentId).Count.ToString()))));
+        await JS.InvokeVoidAsync("miniGitHub.download", $"{Format.Slug(_assignment!.Title)}-submissions.csv", "text/csv", string.Join(Environment.NewLine, lines));
+    }
+
     private bool IsOwner => _assignment?.InstructorId == Session.UserId;
     private string Name(Guid id) => _names.GetValueOrDefault(id, Format.ShortId(id));
 
@@ -237,6 +279,7 @@ else
         _latest = (await Api.ListLatestSubmissionsAsync(Id)).OrderByDescending(s => s.SubmittedAt).ToList();
         _all = (await all).ToList();
         _names = await Api.GetUserNamesAsync(_all.Select(s => s.StudentId));
+        _acceptedCount = (await Api.ListAssignmentAcceptancesAsync(Id)).Count;
     }
 
     private void Toggle(Guid studentId)

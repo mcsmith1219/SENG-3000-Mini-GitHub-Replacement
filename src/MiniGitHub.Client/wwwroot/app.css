@@ -22,12 +22,12 @@
     --text-on-dark: #ffffff;
 
     --status-success: #3f6b21;
-    --status-success-bg: #e9f2dc;
+    --status-success-bg: #eef5d6;
     --status-danger: #b42318;
     --status-danger-bg: #fdecea;
     --status-info: #00818f;
     --status-info-bg: #e0f3f4;
-    --status-warning: #8a6a00;
+    --status-warning: #b2901f;
     --status-warning-bg: #fff4cc;
 
     --shadow-card: 0 2px 8px 0 rgba(51, 5, 87, 0.08);
@@ -112,7 +112,7 @@ code, .mono { font-family: var(--font-mono); font-size: 13px; }
 .brand-course { font-family: var(--font-label); font-weight: 600; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--brand-gold); }
 .header-search {
     display: flex; align-items: center; gap: 8px;
-    width: 320px; height: 32px; padding: 0 12px;
+    width: 360px; height: 32px; padding: 0 12px;
     background: rgba(255,255,255,.08);
     border: 1px solid rgba(255,255,255,.25);
     border-radius: 6px;
@@ -175,6 +175,8 @@ button.avatar { cursor: pointer; padding: 0; }
 .breadcrumb a { color: var(--text-link); }
 .breadcrumb .current { color: var(--text-primary); font-weight: 600; }
 .cols { display: flex; gap: 32px; align-items: flex-start; }
+.cols.tight { gap: 24px; }
+.cols.tight > .main { gap: 20px; }
 .cols > .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
 .cols > .side { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; }
 .cols > .side.left { width: 280px; gap: 24px; }
@@ -233,7 +235,7 @@ button.avatar { cursor: pointer; padding: 0; }
 .progress { height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
 .progress > span { display: block; height: 100%; border-radius: 3px; background: var(--brand-gold); }
 
-.countdown { font-family: var(--font-display); font-weight: 600; font-size: 32px; line-height: 40px; text-transform: uppercase; letter-spacing: .5px; margin: 4px 0; }
+.countdown { font-family: var(--font-display); font-weight: 600; font-size: 36px; line-height: 1.1; color: var(--text-on-dark); text-transform: uppercase; letter-spacing: .5px; margin: 4px 0; }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -376,3 +378,41 @@ textarea.input { min-height: 140px; resize: vertical; }
     .header-search { display: none; }
     .auth-brand { display: none; }
 }
+
+/* ---------- Markdown (assignment briefs) ---------- */
+.md { display: flex; flex-direction: column; gap: 12px; }
+.md > * { margin: 0; }
+.md h2 { font-size: 24px; line-height: 32px; font-weight: 700; }
+.md h3 { font-size: 20px; line-height: 28px; font-weight: 700; }
+.md h4 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.md ul, .md ol { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; counter-reset: md; }
+.md ul li { position: relative; padding-left: 16px; }
+.md ul li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-gold); }
+.md ol li { position: relative; padding-left: 22px; counter-increment: md; }
+.md ol li::before { content: counter(md) "."; position: absolute; left: 0; font-weight: 600; color: var(--brand-purple); }
+.md code { background: var(--bg-inset); border-radius: 4px; padding: 1px 5px; }
+.md pre.code-block { margin: 0; line-height: 20px; }
+
+/* ---------- Editor toolbar ---------- */
+.editor { border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
+.editor:focus-within { border: 2px solid var(--brand-purple); }
+.editor-bar { display: flex; align-items: center; background: var(--bg-inset); }
+.editor-bar .tab { margin: 0; border-bottom: 0; padding: 8px 14px; border-radius: 0; }
+.editor-bar .tab.active { background: var(--bg-canvas); }
+.editor-tools { margin-left: auto; display: flex; gap: 2px; padding-right: 8px; }
+.editor-tools button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; color: var(--text-primary); cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.editor-tools button:hover { background: rgba(89,42,138,.1); }
+.editor textarea.input { border: 0; border-radius: 0; }
+.editor textarea.input:focus { border: 0; padding: 8px 12px; }
+
+/* ---------- Avatar stack, pagination, repo page ---------- */
+.avatar-stack { display: flex; }
+.avatar-stack .avatar { margin-right: -8px; }
+.pager { display: flex; align-items: center; gap: 6px; }
+.pager button { border: 0; background: none; font: inherit; font-weight: 600; color: var(--text-link); cursor: pointer; padding: 0 4px; }
+.pager button.current { color: var(--text-primary); text-decoration: underline; }
+.pager button:disabled { color: var(--text-muted); cursor: default; }
+.repo-title { font-size: 22px; line-height: 28px; display: flex; align-items: center; gap: 10px; }
+.repo-title a { color: var(--text-link); }
+.lang-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--bg-inset); }
+.feedback { background: var(--brand-sailcloth); border-color: var(--brand-sailcloth); }

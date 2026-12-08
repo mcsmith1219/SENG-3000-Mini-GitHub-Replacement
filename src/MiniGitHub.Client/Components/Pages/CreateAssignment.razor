@@ -2,6 +2,7 @@
 @inject MiniGitHubApi Api
 @inject AuthSession Session
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Create assignment · MiniGitHub</PageTitle>
 
@@ -28,22 +29,41 @@ else
 
                     <div class="field">
                         <label for="description">Description <span class="req">*</span></label>
-                        <div style="border:1px solid var(--border-default);border-radius:6px;overflow:hidden">
-                            <div class="row" style="background:var(--bg-inset);gap:0">
-                                <button type="button" class="tab @(_preview ? "" : "active")" style="margin:0;background:@(_preview ? "transparent" : "var(--bg-canvas)")" @onclick="() => _preview = false">Write</button>
-                                <button type="button" class="tab @(_preview ? "active" : "")" style="margin:0;background:@(_preview ? "var(--bg-canvas)" : "transparent")" @onclick="() => _preview = true">Preview</button>
+                        <div class="editor">
+                            <div class="editor-bar">
+                                <button type="button" class="tab @(_preview ? "" : "active")" @onclick="() => _preview = false">Write</button>
+                                <button type="button" class="tab @(_preview ? "active" : "")" @onclick="() => _preview = true">Preview</button>
+                                @if (!_preview)
+                                {
+                                    <div class="editor-tools">
+                                        <button type="button" title="Bold" @onclick='() => Wrap("**", "**", "bold text")'>B</button>
+                                        <button type="button" title="Italic" style="font-style:italic;font-weight:500" @onclick='() => Wrap("*", "*", "italic text")'>I</button>
+                                        <button type="button" title="Code" @onclick='() => Wrap("`", "`", "code")'>&lt;/&gt;</button>
+                                        <button type="button" title="Link" @onclick='() => Wrap("[", "](https://)", "link text")'><Icon Name="link" Size="14" /></button>
+                                        <button type="button" title="Bulleted list" @onclick='() => Wrap("\n- ", "", "list item")'><Icon Name="list" Size="14" /></button>
+                                    </div>
+                                }
                             </div>
                             @if (_preview)
                             {
-                                <div class="prose" style="padding:12px;min-height:140px">@(string.IsNullOrWhiteSpace(_description) ? "Nothing to preview." : _description.Trim())</div>
+                                <div class="md" style="padding:12px;min-height:140px">
+                                    @if (string.IsNullOrWhiteSpace(_description))
+                                    {
+                                        <span class="muted">Nothing to preview.</span>
+                                    }
+                                    else
+                                    {
+                                        @Markdown.Render(_description)
+                                    }
+                                </div>
                             }
                             else
                             {
-                                <textarea id="description" class="input" style="border:0;border-radius:0" @bind="_description" @bind:event="oninput"
+                                <textarea id="description" class="input" @bind="_description" @bind:event="oninput"
                                           placeholder="What should students build, and how will it be graded?"></textarea>
                             }
                         </div>
-                        <span class="hint">Leading and trailing spaces are trimmed.</span>
+                        <span class="hint">Markdown supported. Leading and trailing spaces are trimmed.</span>
                     </div>
 
                     <div class="field">
@@ -54,7 +74,7 @@ else
                             <select class="input" @bind="_zoneId" aria-label="Time zone">
                                 @foreach (var z in Zones)
                                 {
-                                    <option value="@z.Id">@z.Label</option>
+                                    <option value="@z.Id">@ZoneLabel(z)</option>
                                 }
                             </select>
                         </div>
@@ -74,7 +94,7 @@ else
                 <p class="eyebrow">Student preview</p>
                 <div class="card gold-top card-body stack" style="gap:6px">
                     <div class="h4" style="color:var(--text-link)">@(string.IsNullOrWhiteSpace(_title) ? "Assignment title" : _title.Trim())</div>
-                    <div class="clamp small">@(string.IsNullOrWhiteSpace(_description) ? "Description" : _description.Trim())</div>
+                    <div class="clamp small">@(string.IsNullOrWhiteSpace(_description) ? "Description" : Markdown.PlainText(_description))</div>
                     <div class="small muted">Due @(DueAt is { } d ? Format.Due(d) + " " + Format.CourseZoneLabel : "—")</div>
                     <div><span class="btn" style="margin-top:6px;pointer-events:none">Accept</span></div>
                 </div>
@@ -124,6 +144,26 @@ else
             catch (TimeZoneNotFoundException) { zone = TimeZoneInfo.Utc; }
             return new DateTimeOffset(local, zone.GetUtcOffset(local));
         }
+    }
+
+    /// <summary>"Eastern Time (UTC−05:00)", using the offset on the chosen due date.</summary>
+    private string ZoneLabel(Zone z)
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(z.Id);
+            var offset = zone.GetUtcOffset((_dueDate ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(_dueTime ?? new TimeOnly(12, 0)));
+            var sign = offset < TimeSpan.Zero ? "−" : "+";
+            return $"{z.Label} (UTC{sign}{Math.Abs(offset.Hours):00}:{Math.Abs(offset.Minutes):00})";
+        }
+        catch (TimeZoneNotFoundException) { return z.Label; }
+    }
+
+    private async Task Wrap(string before, string after, string placeholder)
+    {
+        var value = await JS.InvokeAsync<string?>("miniGitHub.wrap", "description", before, after, placeholder);
+        if (value is not null)
+            _description = value;
     }
 
     private async Task Create()

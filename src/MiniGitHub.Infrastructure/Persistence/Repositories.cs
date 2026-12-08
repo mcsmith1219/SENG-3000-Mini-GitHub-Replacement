@@ -68,6 +68,10 @@ internal sealed class AcceptanceRepository(MiniGitHubDbContext db) : IAcceptance
         (await db.AssignmentAcceptances.AsNoTracking().Where(a => a.StudentId == studentId).ToListAsync(ct))
             .OrderByDescending(a => a.AcceptedAt).ToList();
 
+    public async Task<IReadOnlyList<AssignmentAcceptance>> ListForAssignmentAsync(Guid assignmentId, CancellationToken ct) =>
+        (await db.AssignmentAcceptances.AsNoTracking().Where(a => a.AssignmentId == assignmentId).ToListAsync(ct))
+            .OrderBy(a => a.AcceptedAt).ToList();
+
     public void Add(AssignmentAcceptance acceptance) => db.AssignmentAcceptances.Add(acceptance);
 }
 
