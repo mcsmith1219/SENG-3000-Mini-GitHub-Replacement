@@ -61,9 +61,7 @@ public class AssignmentBrowsingTests
                 Assert.Equal(assignments.ToArray(), browsed);
                 foreach (var assignment in browsed)
                     Assert.Equal(assignment, await client.GetFromJsonAsync<AssignmentResponse>($"/assignments/{assignment.Id}"));
-                var accepted = await client.PostAsync($"/assignments/{browsed[0].Id}/accept", null);
-                Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
-                var repository = (await accepted.Content.ReadFromJsonAsync<RepositoryResponse>())!;
+                var repository = await AssignmentAcceptanceTests.AcceptAndWait(client, browsed[0].Id);
                 Assert.Equal(studentId, repository.StudentId);
                 Assert.Equal(browsed[0].Id, repository.AssignmentId);
                 Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/assignments/{browsed[0].Id}/accept", null)).StatusCode);

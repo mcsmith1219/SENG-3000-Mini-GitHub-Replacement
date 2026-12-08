@@ -34,17 +34,33 @@ public class AssignmentAcceptanceTests
 
                 UseToken(client, student);
                 var response = await client.PostAsync($"/assignments/{assignmentId}/accept", null);
-                Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-                repository = (await response.Content.ReadFromJsonAsync<RepositoryResponse>())!;
-                Assert.Equal($"/repositories/{repository.Id}", response.Headers.Location?.OriginalString);
+                Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+                var acceptance = (await response.Content.ReadFromJsonAsync<AcceptanceResponse>())!;
+                Assert.Equal($"/acceptances/{acceptance.Id}", response.Headers.Location?.OriginalString);
+                Assert.Equal(studentId, acceptance.StudentId);
+                Assert.Equal(assignmentId, acceptance.AssignmentId);
+                Assert.Equal(Now, acceptance.AcceptedAt);
+
+                // The background worker completes the acceptance by creating the repository record.
+                var completed = await WaitForCompletion(client, acceptance.Id);
+                Assert.Equal("Completed", completed.Status);
+                repository = (await client.GetFromJsonAsync<RepositoryResponse>($"/repositories/{completed.RepositoryId}"))!;
                 Assert.Equal(studentId, repository.StudentId);
                 Assert.Equal(assignmentId, repository.AssignmentId);
                 Assert.Equal(Now, repository.CreatedAt);
+
+                // ...and a notification for the student.
+                var notification = Assert.Single((await client.GetFromJsonAsync<NotificationResponse[]>("/notifications"))!);
+                Assert.Equal(repository.Id, notification.RepositoryId);
+                Assert.Contains("Assignment", notification.Message);
+
                 Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/assignments/{Guid.NewGuid()}/accept", null)).StatusCode);
                 Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/repositories/{Guid.NewGuid()}")).StatusCode);
 
                 UseToken(client, otherStudent);
                 Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/repositories/{repository.Id}")).StatusCode);
+                Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/acceptances/{acceptance.Id}")).StatusCode);
+                Assert.Empty((await client.GetFromJsonAsync<NotificationResponse[]>("/notifications"))!);
 
                 UseToken(client, instructor);
                 var viewed = await client.GetFromJsonAsync<RepositoryResponse>($"/repositories/{repository.Id}");
@@ -66,6 +82,33 @@ public class AssignmentAcceptanceTests
         {
             File.Delete(dbPath);
         }
+    }
+
+    /// <summary>Polls the acceptance until the background worker has completed it.</summary>
+    internal static async Task<AcceptanceResponse> WaitForCompletion(HttpClient client, Guid acceptanceId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            var acceptance = (await client.GetFromJsonAsync<AcceptanceResponse>($"/acceptances/{acceptanceId}"))!;
+            if (acceptance.Status == "Completed")
+            {
+                Assert.NotNull(acceptance.RepositoryId);
+                return acceptance;
+            }
+            Assert.True(DateTime.UtcNow < deadline, "The background worker did not complete the acceptance in time.");
+            await Task.Delay(25);
+        }
+    }
+
+    /// <summary>Accepts the assignment as the signed-in student and waits for its repository record.</summary>
+    internal static async Task<RepositoryResponse> AcceptAndWait(HttpClient client, Guid assignmentId)
+    {
+        var response = await client.PostAsync($"/assignments/{assignmentId}/accept", null);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var acceptance = (await response.Content.ReadFromJsonAsync<AcceptanceResponse>())!;
+        var completed = await WaitForCompletion(client, acceptance.Id);
+        return (await client.GetFromJsonAsync<RepositoryResponse>($"/repositories/{completed.RepositoryId}"))!;
     }
 
     internal static async Task<Guid> CreateAssignment(HttpClient client)

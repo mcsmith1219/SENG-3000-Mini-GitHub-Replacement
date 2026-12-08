@@ -29,20 +29,19 @@ public class DuplicateAcceptanceTests
             var secondAssignmentId = await CreateAssignment(client);
 
             UseToken(client, student);
-            var first = await client.PostAsync($"/assignments/{assignmentId}/accept", null);
-            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-            var repository = (await first.Content.ReadFromJsonAsync<RepositoryResponse>())!;
+            var repository = await AcceptAndWait(client, assignmentId);
 
             var again = await client.PostAsync($"/assignments/{assignmentId}/accept", null);
             Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
             var problem = await again.Content.ReadFromJsonAsync<ProblemDetails>();
             Assert.Equal("Assignment already accepted.", problem!.Title);
             Assert.Equal(repository.Id.ToString(), problem.Extensions["repositoryId"]?.ToString());
+            Assert.True(problem.Extensions.ContainsKey("acceptanceId"));
 
             // The same student can still accept a different assignment, and another student can accept this one.
-            Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/assignments/{secondAssignmentId}/accept", null)).StatusCode);
+            await AcceptAndWait(client, secondAssignmentId);
             UseToken(client, otherStudent);
-            Assert.Equal(HttpStatusCode.Created, (await client.PostAsync($"/assignments/{assignmentId}/accept", null)).StatusCode);
+            await AcceptAndWait(client, assignmentId);
 
             using var scope = factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MiniGitHubDbContext>();
@@ -71,12 +70,14 @@ public class DuplicateAcceptanceTests
 
             var responses = await Task.WhenAll(Enumerable.Range(0, 5)
                 .Select(_ => client.PostAsync($"/assignments/{assignmentId}/accept", null)));
-            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
-            Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+            var accepted = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Accepted);
+            Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Accepted, HttpStatusCode.Conflict }));
+            await WaitForCompletion(client, (await accepted.Content.ReadFromJsonAsync<AcceptanceResponse>())!.Id);
 
             using var scope = factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MiniGitHubDbContext>();
             Assert.Equal(1, await db.Repositories.CountAsync(r => r.StudentId == studentId && r.AssignmentId == assignmentId));
+            Assert.Equal(1, await db.AssignmentAcceptances.CountAsync(a => a.StudentId == studentId && a.AssignmentId == assignmentId));
         }
         finally
         {

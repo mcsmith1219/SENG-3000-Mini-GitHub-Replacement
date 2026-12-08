@@ -9,6 +9,8 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Repository> Repositories => Set<Repository>();
+    public DbSet<AssignmentAcceptance> AssignmentAcceptances => Set<AssignmentAcceptance>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -44,6 +46,29 @@ public sealed class MiniGitHubDbContext(DbContextOptions<MiniGitHubDbContext> op
             repository.HasOne<User>().WithMany().HasForeignKey(r => r.StudentId)
                 .OnDelete(DeleteBehavior.Restrict);
             repository.HasOne<Assignment>().WithMany().HasForeignKey(r => r.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<AssignmentAcceptance>(acceptance =>
+        {
+            acceptance.HasKey(a => a.Id);
+            acceptance.HasIndex(a => new { a.StudentId, a.AssignmentId }).IsUnique();
+            acceptance.HasIndex(a => a.Status);
+            acceptance.Property(a => a.Status).HasConversion<string>().IsRequired();
+            acceptance.HasOne<User>().WithMany().HasForeignKey(a => a.StudentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            acceptance.HasOne<Assignment>().WithMany().HasForeignKey(a => a.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            acceptance.HasOne<Repository>().WithMany().HasForeignKey(a => a.RepositoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<Notification>(notification =>
+        {
+            notification.HasKey(n => n.Id);
+            notification.Property(n => n.Message).IsRequired();
+            notification.HasIndex(n => n.RecipientId);
+            notification.HasOne<User>().WithMany().HasForeignKey(n => n.RecipientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            notification.HasOne<Repository>().WithMany().HasForeignKey(n => n.RepositoryId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

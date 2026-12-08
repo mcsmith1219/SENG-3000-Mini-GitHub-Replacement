@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using MiniGitHub.Application;
 using MiniGitHub.Domain;
 
 public static class AssignmentEndpoints
@@ -25,7 +26,7 @@ public static class AssignmentEndpoints
             if (!TryParseDueAt(request.DueAt, out var dueAt))
                 return DueAtProblem();
 
-            var instructorId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var instructorId = principal.GetUserId();
             var assignment = await service.CreateAsync(instructorId, request.Title, request.Description, dueAt, ct);
             return TypedResults.Created($"/assignments/{assignment.Id}", assignment);
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
@@ -52,7 +53,7 @@ public static class AssignmentEndpoints
             var assignment = await service.GetAsync(id, ct);
             if (assignment is null)
                 return TypedResults.NotFound();
-            if (assignment.InstructorId != Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!))
+            if (assignment.InstructorId != principal.GetUserId())
                 return TypedResults.Forbid();
             var updated = await service.SetDueAtAsync(id, dueAt, ct);
             return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
@@ -65,7 +66,7 @@ public static class AssignmentEndpoints
             var assignment = await service.GetAsync(id, ct);
             if (assignment is null)
                 return TypedResults.NotFound();
-            if (assignment.InstructorId != Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!))
+            if (assignment.InstructorId != principal.GetUserId())
                 return TypedResults.Forbid();
             return TypedResults.Ok(await service.GetSubmissionsAsync(id, ct));
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
@@ -78,7 +79,7 @@ public static class AssignmentEndpoints
             var assignment = await service.GetAsync(id, ct);
             if (assignment is null)
                 return TypedResults.NotFound();
-            if (assignment.InstructorId != Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!))
+            if (assignment.InstructorId != principal.GetUserId())
                 return TypedResults.Forbid();
             return TypedResults.Ok(await service.GetLatestSubmissionsAsync(id, ct));
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
@@ -88,7 +89,7 @@ public static class AssignmentEndpoints
         app.MapGet("/assignments/{id:guid}/submissions/mine", async Task<Results<Ok<SubmissionHistoryResponse>, NotFound>> (
             Guid id, ClaimsPrincipal principal, ISubmissionService service, CancellationToken ct) =>
         {
-            var studentId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var studentId = principal.GetUserId();
             var history = await service.GetHistoryAsync(id, studentId, ct);
             return history is null ? TypedResults.NotFound() : TypedResults.Ok(history);
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Student)))
@@ -113,5 +114,3 @@ public sealed record CreateAssignmentRequest(string? Title, string? Description,
 /// <summary>Deadline to set on an existing assignment.</summary>
 public sealed record UpdateAssignmentDueDateRequest(string? DueAt);
 
-/// <summary>An assignment and its creating instructor.</summary>
-public sealed record AssignmentResponse(Guid Id, Guid InstructorId, string Title, string Description, DateTimeOffset? DueAt);

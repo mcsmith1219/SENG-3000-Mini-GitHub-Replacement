@@ -39,4 +39,11 @@ public sealed class Submission
     public DateTimeOffset? SubmittedAt { get; private set; }
 
     public void MarkReviewed() => IsReviewed = true;
+
+    /// <summary>
+    /// Whether the submission was made after the assignment's due date (SUB-04). Submitting exactly at the
+    /// deadline is on time. Null when the submission or the assignment has no recorded time.
+    /// </summary>
+    public bool? IsLate(DateTimeOffset? dueAt) =>
+        SubmittedAt is not null && dueAt is not null ? SubmittedAt.Value > dueAt.Value : null;
 }

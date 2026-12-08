@@ -4,6 +4,7 @@
 @submissionId = replace-with-submission-id
 @assignmentId = replace-with-assignment-id
 @repositoryId = replace-with-repository-id
+@acceptanceId = replace-with-acceptance-id
 
 ### Create an instructor account (save its ID for sign-in)
 POST {{baseUrl}}/users
@@ -73,12 +74,20 @@ Content-Type: application/json
 GET {{baseUrl}}/assignments/{{assignmentId}}
 Authorization: Bearer {{studentToken}}
 
-### Accept an assignment as a student (creates a repository record)
+### Accept an assignment as a student (202 Accepted; a background worker creates the repository record)
 POST {{baseUrl}}/assignments/{{assignmentId}}/accept
 Authorization: Bearer {{studentToken}}
 
 ### Accepting the same assignment again returns 409 Conflict
 POST {{baseUrl}}/assignments/{{assignmentId}}/accept
+Authorization: Bearer {{studentToken}}
+
+### Check the acceptance status (Completed includes the repositoryId)
+GET {{baseUrl}}/acceptances/{{acceptanceId}}
+Authorization: Bearer {{studentToken}}
+
+### View the student's notifications (the worker adds one when the repository is ready)
+GET {{baseUrl}}/notifications
 Authorization: Bearer {{studentToken}}
 
 ### View a repository record as its student or an instructor
@@ -97,6 +106,10 @@ Content-Type: application/json
 
 ### List submissions as the instructor who created the assignment
 GET {{baseUrl}}/assignments/{{assignmentId}}/submissions
+Authorization: Bearer {{instructorToken}}
+
+### List every submission to the instructor's assignments
+GET {{baseUrl}}/submissions
 Authorization: Bearer {{instructorToken}}
 
 ### View your own submission history (newest first) as a student

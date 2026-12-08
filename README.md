@@ -2,7 +2,7 @@
 
 A small assignment-management system built for **SENG 3000 — Software Architecture and Design**. Instructors create assignments, students accept them and submit repository URLs, and instructors review the submissions.
 
-> **Status:** Early development. Accounts, basic assignments, assignment acceptance, submissions, and review status are implemented; the client is planned.
+> **Status:** The API implements every functional requirement (USER, ASG, ACC, SUB, REV), the four-layer architecture, and the asynchronous acceptance workflow. The client is planned.
 
 ## Features
 
@@ -12,7 +12,8 @@ A small assignment-management system built for **SENG 3000 — Software Architec
 - Students can submit repository URLs; Instructors can mark submissions as reviewed
 - Submission responses indicate whether they were submitted late
 - Students can resubmit; their history and latest submission timestamp are retained
-- Students can accept assignments, which creates a repository record for them
+- Students can accept assignments; a background worker then creates their repository record and a notification
+- Instructors can list every submission to their assignments in one request
 - Planned: the client
 
 The API uses password-based sign-in and role-based authorization for submissions.
@@ -30,7 +31,7 @@ Requirements and user stories are tracked on the project's issue board.
 - `BackgroundService` with an in-memory queue for asynchronous processing
 - Blazor client
 
-## Planned Architecture
+## Architecture
 
 The solution uses a layered architecture (Presentation, Application, Domain, Infrastructure), with all dependencies pointing toward the Domain layer.
 
@@ -43,17 +44,38 @@ flowchart LR
     worker -->|repository + notification records| db
 ```
 
-Assignment acceptance creates the repository record directly in the API request. The queue, background worker,
-notification records, and Blazor client are not implemented yet.
+| Layer | Project | Responsibility |
+| --- | --- | --- |
+| Presentation | `MiniGitHub.Api` | Minimal API endpoints, request validation, authentication, and composition root (`Program.cs`) |
+| Application | `MiniGitHub.Application` | Use-case services, business rules, workflow orchestration, and the ports (interfaces) it needs |
+| Domain | `MiniGitHub.Domain` | Entities (`User`, `Assignment`, `AssignmentAcceptance`, `Repository`, `Submission`, `Notification`), domain rules, and the `AssignmentAcceptedEvent` |
+| Infrastructure | `MiniGitHub.Infrastructure` | EF Core + SQLite persistence, repository implementations, the in-memory queue, the background worker, and password hashing |
+
+The Domain project references nothing; Application references only Domain; Infrastructure implements Application's
+interfaces. `LayerDependencyTests` fails the build's tests if these rules are broken.
+
+### Asynchronous acceptance workflow
+
+1. A student calls `POST /assignments/{id}/accept`. The Application layer checks for a duplicate, saves an
+   `AssignmentAcceptance` with status `Pending`, and the API returns `202 Accepted`.
+2. An `AssignmentAcceptedEvent` is placed on an in-memory queue (`System.Threading.Channels`).
+3. `AssignmentAcceptedWorker`, a `BackgroundService`, takes the event off the queue.
+4. It creates the `Repository` record for the student and assignment.
+5. It creates a `Notification` for the student and marks the acceptance `Completed`, all in one transaction.
+
+The acceptance is saved before the event is queued, so if the process stops, the worker queues any `Pending`
+acceptances again when it starts. Handling is idempotent, so an event processed twice does no harm.
+The Blazor client is not implemented yet.
 
 ## Project Structure
 
 ```text
 mini-github-replacement/
 ├── src/
-│   ├── MiniGitHub.Api/              # Web API
-│   ├── MiniGitHub.Domain/           # Entities and domain rules
-│   └── MiniGitHub.Infrastructure/   # EF Core and SQLite
+│   ├── MiniGitHub.Api/              # Presentation: endpoints, validation, auth
+│   ├── MiniGitHub.Application/      # Application: use cases and ports
+│   ├── MiniGitHub.Domain/           # Domain: entities, rules, events
+│   └── MiniGitHub.Infrastructure/   # Infrastructure: EF Core, SQLite, queue, worker
 ├── tests/                           # API integration tests
 └── MiniGitHub.sln
 ```
@@ -118,13 +140,16 @@ The creating Instructor can set or change it with `PATCH /assignments/{id}/due-d
 and `{"dueAt":"2027-02-01T23:59:00Z"}`.
 
 An authenticated Student accepts an assignment with `POST /assignments/{id}/accept`
-(no body). This creates a repository record linking the student to the assignment and
-returns `201 Created` with its `id`, `studentId`, `assignmentId`, and server-recorded
-`createdAt`. Unknown assignments return 404 and Instructors receive 403. The student who
-owns it, or any Instructor, can read it with `GET /repositories/{id}`; other students receive 403.
+(no body). This returns `202 Accepted` with the acceptance (`id`, `studentId`, `assignmentId`,
+`acceptedAt`, `status: "Pending"`) and a `Location` of `/acceptances/{id}`. The background worker
+then creates the repository record and a notification; `GET /acceptances/{id}` shows
+`status: "Completed"` and the `repositoryId` once it has. Unknown assignments return 404 and
+Instructors receive 403. The student who owns it, or any Instructor, can read the repository with
+`GET /repositories/{id}`; other students receive 403. `GET /notifications` lists the signed-in
+user's notifications, newest first.
 Each student can accept an assignment only once: accepting it again returns `409 Conflict`
-with the existing `repositoryId`, and no duplicate record is created. A unique database index
-on student and assignment also blocks duplicates from simultaneous requests.
+with the `acceptanceId` (and the `repositoryId` once created), and no duplicate record is created.
+Unique database indexes on student and assignment also block duplicates from simultaneous requests.
 
 An authenticated Student can `POST /submissions` with
 `{"assignmentId":"<assignment-id>","repositoryUrl":"https://example.com/repository"}`.
@@ -139,8 +164,10 @@ unauthenticated requests return 401 and the wrong role returns 403.
 The creating Instructor can list all submissions for an assignment with
 `GET /assignments/{id}/submissions`. This returns an array containing student IDs,
 repository URLs, and review statuses, or an empty array if there are no submissions.
+The list is the assignment's full submission history, newest first.
 Unknown assignments return 404; another Instructor receives 403. The existing
 individual submission read and review endpoints still permit any Instructor.
+`GET /submissions` lists every submission to the signed-in Instructor's assignments, newest first.
 
 Students may submit more than once for the same assignment; every submission is kept
 with its own `submittedAt`. A Student reads their own history with
@@ -180,18 +207,16 @@ dotnet test
    `accessToken` into `instructorToken` or `studentToken` at the top of the file.
 4. Run both assignment creation requests, then browse as the Student. The list
    includes both IDs, titles, descriptions, and due dates. Copy an ID into `assignmentId`.
-5. Retrieve that assignment, accept it (201), and repeat acceptance (409).
-   Copy the first response's ID into `repositoryId` to inspect the student/assignment link.
+5. Retrieve that assignment, accept it (202), and repeat acceptance (409).
+   Copy the acceptance ID into `acceptanceId` and check its status (Completed, with a `repositoryId`).
+   Copy that into `repositoryId` to inspect the student/assignment link, then view the student's notifications.
 6. Try creating an assignment with the student token (403), or with a blank
    description and the instructor token (400). An invalid or omitted account role returns 400.
 
 ### Remaining group deliverables
 
-Outside issues #9–12: implement the asynchronous acceptance workflow (queue, worker,
-and notification records) and the planned client. Services currently live in the API;
-there is no separate Application project. The diagram above is a planned architecture
-and should be reconciled with the final implementation. Three ADRs, a quality attribute
-scenario, and presentation materials are not present in this repository and still need
+The planned client is not implemented. A container-level architecture diagram, three ADRs, a quality
+attribute scenario, and presentation materials are not present in this repository and still need
 team confirmation/completion.
 
 ## Team

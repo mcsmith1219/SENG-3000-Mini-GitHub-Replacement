@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using MiniGitHub.Application;
 using MiniGitHub.Domain;
 
 public static class SubmissionEndpoints
@@ -23,7 +24,7 @@ public static class SubmissionEndpoints
                     ["repositoryUrl"] = [$"An absolute HTTP or HTTPS repository URL of at most {Submission.MaxRepositoryUrlLength} characters is required."]
                 });
 
-            var studentId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var studentId = principal.GetUserId();
             var result = await service.CreateAsync(studentId, request.AssignmentId.Value, repositoryUrl!, ct);
             if (result.Status == SubmissionCreationStatus.AssignmentNotFound)
                 return TypedResults.NotFound();
@@ -34,6 +35,12 @@ public static class SubmissionEndpoints
         }).RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Student)))
           .WithSummary("Create a student submission");
 
+        app.MapGet("/submissions", async (ClaimsPrincipal principal, ISubmissionService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.ListForInstructorAsync(principal.GetUserId(), ct)))
+            .RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Instructor)))
+            .WithSummary("List all submissions to the signed-in instructor's assignments")
+            .WithDescription("Returns every submission across the instructor's assignments, newest first, with review and late status.");
+
         app.MapGet("/submissions/{id:guid}", async Task<Results<Ok<SubmissionResponse>, NotFound, ForbidHttpResult>> (
             Guid id, ClaimsPrincipal principal, ISubmissionService service, CancellationToken ct) =>
         {
@@ -41,7 +48,7 @@ public static class SubmissionEndpoints
             if (submission is null)
                 return TypedResults.NotFound();
             if (!principal.IsInRole(nameof(UserRole.Instructor)) &&
-                submission.StudentId != Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!))
+                submission.StudentId != principal.GetUserId())
                 return TypedResults.Forbid();
             return TypedResults.Ok(submission);
         }).RequireAuthorization()
@@ -59,24 +66,3 @@ public static class SubmissionEndpoints
 
 /// <summary>Repository URL supplied by the student.</summary>
 public sealed record CreateSubmissionRequest(string? RepositoryUrl, Guid? AssignmentId);
-
-/// <summary>A submitted repository and its review status.</summary>
-public sealed record SubmissionResponse(
-    Guid Id, Guid StudentId, string RepositoryUrl, bool IsReviewed, Guid? AssignmentId,
-    DateTimeOffset? SubmittedAt, DateTimeOffset? DueAt, bool? IsLate)
-{
-    public static SubmissionResponse FromSubmission(Submission submission)
-    {
-        var dueAt = submission.Assignment?.DueAt;
-        bool? isLate = submission.SubmittedAt is not null && dueAt is not null
-            ? submission.SubmittedAt.Value > dueAt.Value
-            : null;
-        return new(submission.Id, submission.StudentId, submission.RepositoryUrl, submission.IsReviewed,
-            submission.AssignmentId, submission.SubmittedAt, dueAt, isLate);
-    }
-}
-
-/// <summary>A student's submissions for one assignment, newest first, with the latest one retained.</summary>
-public sealed record SubmissionHistoryResponse(
-    Guid AssignmentId, Guid StudentId, int SubmissionCount, DateTimeOffset? LatestSubmittedAt,
-    SubmissionResponse? Latest, IReadOnlyList<SubmissionResponse> Submissions);

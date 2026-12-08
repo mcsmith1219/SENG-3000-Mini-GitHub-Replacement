@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Presentation depends on Application for use cases; Infrastructure is referenced only to wire it up in Program.cs. -->
+    <ProjectReference Include="..\MiniGitHub.Application\MiniGitHub.Application.csproj" />
     <ProjectReference Include="..\MiniGitHub.Infrastructure\MiniGitHub.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
