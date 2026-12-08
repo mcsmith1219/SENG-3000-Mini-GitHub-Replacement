@@ -1,0 +1,205 @@
+@page "/login"
+@layout AuthLayout
+@inject MiniGitHubApi Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Sign in · MiniGitHub</PageTitle>
+
+<div class="auth">
+    <section class="auth-brand">
+        <div class="brand">
+            <img src="img/app-mark.svg" alt="" style="width:36px;height:36px" />
+            <span class="brand-name" style="font-size:26px">MiniGitHub</span>
+        </div>
+        <div class="pitch">
+            <p class="eyebrow gold">East Carolina University · SENG 3000</p>
+            <h1>Code. Submit.<br />Get reviewed.</h1>
+            <p>Accept assignments, push your work, and track instructor feedback in one place built for software architecture students.</p>
+            <ul class="check-list" style="margin-top:24px">
+                <li><span class="tick"><Icon Name="check" Size="12" /></span> Accept an assignment and get your repository instantly</li>
+                <li><span class="tick"><Icon Name="check" Size="12" /></span> Submit and resubmit: every attempt is kept</li>
+                <li><span class="tick"><Icon Name="check" Size="12" /></span> See on-time or late status the moment you submit</li>
+            </ul>
+        </div>
+        <div class="foot">Group 5 · Matthew Smith, Chris Truong, Cameron Suslik</div>
+    </section>
+
+    <section class="auth-form">
+        <div class="inner">
+            <div class="tabs">
+                <button class="tab @(_mode == Mode.SignIn ? "active" : "")" @onclick="() => Switch(Mode.SignIn)">Sign in</button>
+                <button class="tab @(_mode == Mode.Create ? "active" : "")" @onclick="() => Switch(Mode.Create)">Create account</button>
+            </div>
+
+            @if (_mode == Mode.SignIn)
+            {
+                <div>
+                    <h1 class="title">Welcome back</h1>
+                    <div class="muted">Sign in with your account ID and password.</div>
+                </div>
+                @if (Expired)
+                {
+                    <div class="alert warning">Your session ended. Sign in again to continue.</div>
+                }
+                @if (_created is not null)
+                {
+                    <div class="alert success">Account created. Save your account ID; you'll need it to sign in.</div>
+                }
+                <form class="stack" @onsubmit="SignIn">
+                    <div class="field">
+                        <label for="account-id">Account ID</label>
+                        <input id="account-id" class="input mono" @bind="_accountId" placeholder="3f6c2a91-8e4b-4d0a-9c1e-52b7…" autocomplete="username" />
+                    </div>
+                    <div class="field">
+                        <label for="password">Password</label>
+                        <input id="password" class="input" type="password" @bind="_password" autocomplete="current-password" />
+                        <span class="hint">8–128 characters.</span>
+                    </div>
+                    <ErrorAlert Message="@_error" />
+                    <button class="btn block" type="submit" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
+                </form>
+                <div class="small muted">Forgot your password? Ask your instructor to reset your account.</div>
+                <div class="divider-label">New here?</div>
+                <button class="btn secondary block" @onclick="() => Switch(Mode.Create)">Create a Student or Instructor account</button>
+                <div class="alert warning">Sign-in is limited to 5 attempts per minute. Always connect over HTTPS.</div>
+            }
+            else
+            {
+                <div>
+                    <h1 class="title">Create your account</h1>
+                    <div class="muted">You'll get an account ID to sign in with.</div>
+                </div>
+                <form class="stack" @onsubmit="Create">
+                    <div class="field">
+                        <label for="name">Full name <span class="req">*</span></label>
+                        <input id="name" class="input" @bind="_name" placeholder="Alex Smith" autocomplete="name" />
+                    </div>
+                    <div class="field">
+                        <label>Role <span class="req">*</span></label>
+                        <div class="role-picker">
+                            <button type="button" class="role-option @(_role == "Student" ? "active" : "")" @onclick='() => _role = "Student"'>
+                                <div class="strong">Student</div>
+                                <div class="small muted">Accept and submit assignments</div>
+                            </button>
+                            <button type="button" class="role-option @(_role == "Instructor" ? "active" : "")" @onclick='() => _role = "Instructor"'>
+                                <div class="strong">Instructor</div>
+                                <div class="small muted">Post assignments and review work</div>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="new-password">Password <span class="req">*</span></label>
+                        <input id="new-password" class="input" type="password" @bind="_password" autocomplete="new-password" />
+                        <span class="hint">8–128 characters.</span>
+                    </div>
+                    <ErrorAlert Message="@_error" />
+                    <button class="btn block" type="submit" disabled="@_busy">@(_busy ? "Creating…" : "Create account")</button>
+                </form>
+            }
+
+            @if (_created is not null)
+            {
+                <div class="field">
+                    <label>Your account ID</label>
+                    <div class="account-id">
+                        <span class="grow">@_created.Id</span>
+                        <button class="btn secondary sm" type="button" @onclick="CopyId"><Icon Name="copy" Size="14" /> @(_copied ? "Copied" : "Copy")</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private enum Mode { SignIn, Create }
+
+    [SupplyParameterFromQuery] public bool Expired { get; set; }
+
+    private Mode _mode = Mode.SignIn;
+    private string _accountId = "";
+    private string _password = "";
+    private string _name = "";
+    private string _role = "Student";
+    private string? _error;
+    private bool _busy;
+    private bool _copied;
+    private UserDto? _created;
+
+    private void Switch(Mode mode)
+    {
+        _mode = mode;
+        _error = null;
+    }
+
+    private async Task SignIn()
+    {
+        _error = null;
+        if (!Guid.TryParse(_accountId.Trim(), out var id))
+        {
+            _error = "Enter the account ID you were given when you created your account.";
+            return;
+        }
+        if (string.IsNullOrEmpty(_password))
+        {
+            _error = "Enter your password.";
+            return;
+        }
+        _busy = true;
+        try
+        {
+            await Api.SignInAsync(id, _password);
+            Nav.NavigateTo("");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Create()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_name))
+        {
+            _error = "Enter your name.";
+            return;
+        }
+        if (_password.Length is < 8 or > 128 || string.IsNullOrWhiteSpace(_password))
+        {
+            _error = "Password must be between 8 and 128 characters.";
+            return;
+        }
+        _busy = true;
+        try
+        {
+            _created = await Api.CreateUserAsync(_name.Trim(), _role, _password);
+            _accountId = _created.Id.ToString();
+            _mode = Mode.SignIn;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CopyId()
+    {
+        if (_created is null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _created.Id.ToString());
+            _copied = true;
+        }
+        catch (JSException) { }
+    }
+}

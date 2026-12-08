@@ -1,0 +1,123 @@
+@page "/assignments"
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+
+<PageTitle>Assignments · MiniGitHub</PageTitle>
+
+<div class="page-head no-tabs">
+    <div class="page-head-inner">
+        <p class="eyebrow purple">SENG 3000 · Fall 2026</p>
+        <div class="page-head-row" style="margin-top:4px">
+            <h1 class="page-title">Assignments</h1>
+            @if (Session.IsInstructor)
+            {
+                <div class="actions"><a class="btn" href="assignments/new"><Icon Name="plus" Size="14" /> Create assignment</a></div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="page">
+    <ErrorAlert Message="@_error" />
+    <div class="card">
+        <div class="card-head">
+            <div class="header-search" style="background:var(--bg-canvas);border-color:var(--border-default);color:var(--text-muted);width:320px">
+                <Icon Name="search" />
+                <input style="color:var(--text-primary)" placeholder="Filter assignments…" @bind="Q" @bind:event="oninput" />
+            </div>
+            <span class="title"></span>
+            @if (Session.IsStudent)
+            {
+                <button class="chip @(_filter == "all" ? "active" : "")" @onclick='() => _filter = "all"'>All</button>
+                <button class="chip @(_filter == "accepted" ? "active" : "")" @onclick='() => _filter = "accepted"'>Accepted</button>
+                <button class="chip @(_filter == "new" ? "active" : "")" @onclick='() => _filter = "new"'>Not started</button>
+            }
+            else
+            {
+                <button class="chip @(_filter == "all" ? "active" : "")" @onclick='() => _filter = "all"'>All</button>
+                <button class="chip @(_filter == "mine" ? "active" : "")" @onclick='() => _filter = "mine"'>Posted by me</button>
+            }
+        </div>
+        @if (_loading)
+        {
+            <div class="loading">Loading assignments…</div>
+        }
+        else if (Session.IsStudent)
+        {
+            var items = _student.Where(i => Matches(i.Assignment) && (_filter switch { "accepted" => i.IsAccepted, "new" => !i.IsAccepted, _ => true })).ToList();
+            @if (items.Count == 0)
+            {
+                <div class="empty">No assignments match.</div>
+            }
+            @foreach (var item in items)
+            {
+                <StudentAssignmentRow Item="item" OnChanged="Load" />
+            }
+        }
+        else
+        {
+            var items = _assignments.Where(a => Matches(a) && (_filter != "mine" || a.InstructorId == Session.UserId)).ToList();
+            @if (items.Count == 0)
+            {
+                <div class="empty">No assignments match.</div>
+            }
+            @foreach (var a in items)
+            {
+                var mine = a.InstructorId == Session.UserId;
+                <div class="list-row">
+                    <div class="grow stack" style="gap:4px">
+                        <div class="row wrap" style="gap:10px">
+                            <a class="title-link" href="@(mine ? $"assignments/{a.Id}/review" : $"assignments/{a.Id}")">@a.Title</a>
+                            @if (mine) { <span class="status accepted">Posted by you</span> }
+                        </div>
+                        <div class="clamp">@a.Description</div>
+                        <div class="meta">Due @Format.Due(a.DueAt) @Format.CourseZoneLabel · posted by @_names.GetValueOrDefault(a.InstructorId, "an instructor")</div>
+                    </div>
+                    @if (mine)
+                    {
+                        <a class="btn" href="assignments/@a.Id/review">Review submissions</a>
+                    }
+                    else
+                    {
+                        <a class="btn secondary" href="assignments/@a.Id">View</a>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+
+    private bool _loading = true;
+    private string _filter = "all";
+    private string? _error;
+    private List<StudentAssignment> _student = [];
+    private List<AssignmentDto> _assignments = [];
+    private Dictionary<Guid, string> _names = [];
+
+    private bool Matches(AssignmentDto a) => string.IsNullOrWhiteSpace(Q) ||
+        a.Title.Contains(Q, StringComparison.OrdinalIgnoreCase) || a.Description.Contains(Q, StringComparison.OrdinalIgnoreCase);
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            if (Session.IsStudent)
+                _student = await StudentOverview.LoadAsync(Api);
+            else
+            {
+                _assignments = (await Api.ListAssignmentsAsync()).OrderBy(a => a.DueAt ?? DateTimeOffset.MaxValue).ToList();
+                _names = await Api.GetUserNamesAsync(_assignments.Select(a => a.InstructorId));
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _loading = false;
+    }
+}

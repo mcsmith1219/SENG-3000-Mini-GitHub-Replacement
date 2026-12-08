@@ -1,0 +1,28 @@
+@* One assignment in a student's list, with the action that fits its state. *@
+<div class="list-row">
+    <div class="grow stack" style="gap:4px">
+        <div class="row wrap" style="gap:10px">
+            <a class="title-link" href="assignments/@Item.Assignment.Id">@Item.Assignment.Title</a>
+            <span class="status @Item.Status.Css">@Item.Status.Text</span>
+        </div>
+        <div class="clamp">@Item.Assignment.Description</div>
+        <div class="meta">Due @Format.Due(Item.Assignment.DueAt) @Format.CourseZoneLabel@(Item.SubmissionCount > 0 ? $" · {Item.SubmissionCount} attempt{(Item.SubmissionCount == 1 ? "" : "s")}" : "")</div>
+    </div>
+    @if (!Item.IsAccepted || Item.Acceptance is { IsCompleted: false })
+    {
+        <AcceptButton AssignmentId="Item.Assignment.Id" Pending="Item.Acceptance" OnCompleted="_ => OnChanged.InvokeAsync()" />
+    }
+    else if (Item.Latest is null)
+    {
+        <a class="btn gold" href="assignments/@Item.Assignment.Id#submit">Submit</a>
+    }
+    else
+    {
+        <a class="btn secondary" href="assignments/@Item.Assignment.Id">View</a>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StudentAssignment Item { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+}

@@ -1,0 +1,142 @@
+@page "/submissions"
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+
+<PageTitle>Submissions · MiniGitHub</PageTitle>
+
+<div class="page-head no-tabs">
+    <div class="page-head-inner">
+        <p class="eyebrow purple">@(Session.IsInstructor ? "Instructor view · all your assignments" : "Your work")</p>
+        <h1 class="page-title" style="margin-top:4px">Submissions</h1>
+    </div>
+</div>
+
+<div class="page">
+    <ErrorAlert Message="@_error" />
+    <div class="card">
+        <div class="card-head">
+            @if (Session.IsInstructor)
+            {
+                <button class="chip @(_view == "all" ? "active" : "")" @onclick='() => _view = "all"'>All attempts <span class="n">@_rows.Count</span></button>
+                <button class="chip @(_view == "review" ? "active" : "")" @onclick='() => _view = "review"'>Needs review <span class="n">@_rows.Count(s => !s.IsReviewed)</span></button>
+                <button class="chip @(_view == "late" ? "active" : "")" @onclick='() => _view = "late"'>Late <span class="n">@_rows.Count(s => s.IsLate == true)</span></button>
+            }
+            else
+            {
+                <span class="title" style="font-size:14px">Every attempt you've submitted, newest first</span>
+            }
+            <span class="title"></span>
+        </div>
+        @if (_loading)
+        {
+            <div class="loading">Loading…</div>
+        }
+        else if (Rows.Count == 0)
+        {
+            <div class="empty">No submissions yet.</div>
+        }
+        else
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        @if (Session.IsInstructor) { <th>Student</th> }
+                        <th>Assignment</th>
+                        <th>Repository URL</th>
+                        <th>Submitted</th>
+                        <th>Timing</th>
+                        <th>Status</th>
+                        @if (Session.IsInstructor) { <th></th> }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Rows)
+                    {
+                        <tr>
+                            @if (Session.IsInstructor)
+                            {
+                                <td><div class="row" style="gap:8px"><span class="avatar sm">@Format.Initials(Name(s.StudentId))</span><span class="strong">@Name(s.StudentId)</span></div></td>
+                            }
+                            <td><a href="@(Session.IsInstructor ? $"assignments/{s.AssignmentId}/review" : $"assignments/{s.AssignmentId}")">@Title(s.AssignmentId)</a></td>
+                            <td><a class="mono truncate" href="@s.RepositoryUrl" target="_blank" rel="noopener noreferrer" title="@s.RepositoryUrl">@s.RepositoryUrl</a></td>
+                            <td class="small">@Format.Short(s.SubmittedAt)</td>
+                            <td><SubmissionBadges Submission="s" ShowReview="false" /></td>
+                            <td>@if (s.IsReviewed) { <span class="status reviewed">Reviewed</span> } else { <span class="status pending">Needs review</span> }</td>
+                            @if (Session.IsInstructor)
+                            {
+                                <td style="text-align:right">
+                                    @if (!s.IsReviewed)
+                                    {
+                                        <button class="btn sm" disabled="@_busy" @onclick="() => MarkReviewed(s)">Mark reviewed</button>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@code {
+    private List<SubmissionDto> _rows = [];
+    private Dictionary<Guid, string> _titles = [];
+    private Dictionary<Guid, string> _names = [];
+    private string _view = "all";
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    private List<SubmissionDto> Rows => _view switch
+    {
+        "review" => _rows.Where(s => !s.IsReviewed).ToList(),
+        "late" => _rows.Where(s => s.IsLate == true).ToList(),
+        _ => _rows
+    };
+
+    private string Name(Guid id) => _names.GetValueOrDefault(id, Format.ShortId(id));
+    private string Title(Guid? id) => id is { } g && _titles.TryGetValue(g, out var t) ? t : "Assignment";
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            if (Session.IsInstructor)
+            {
+                var assignments = Api.ListAssignmentsAsync();
+                _rows = (await Api.ListInstructorSubmissionsAsync()).ToList();
+                _titles = (await assignments).ToDictionary(a => a.Id, a => a.Title);
+                _names = await Api.GetUserNamesAsync(_rows.Select(s => s.StudentId));
+            }
+            else
+            {
+                var items = await StudentOverview.LoadAsync(Api);
+                _titles = items.ToDictionary(i => i.Assignment.Id, i => i.Assignment.Title);
+                _rows = items.SelectMany(i => i.History?.Submissions ?? []).OrderByDescending(s => s.SubmittedAt).ToList();
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _loading = false;
+    }
+
+    private async Task MarkReviewed(SubmissionDto s)
+    {
+        _busy = true;
+        try
+        {
+            await Api.MarkReviewedAsync(s.Id);
+            await Load();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _busy = false;
+    }
+}

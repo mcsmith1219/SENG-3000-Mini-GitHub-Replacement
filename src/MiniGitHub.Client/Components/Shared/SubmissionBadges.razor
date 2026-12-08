@@ -1,0 +1,29 @@
+@* On-time/late and review badges for one submission. *@
+@if (Submission.IsLate == true)
+{
+    <span class="status late">Late</span>
+}
+else if (Submission.IsLate == false)
+{
+    <span class="status ontime">On time</span>
+}
+else
+{
+    <span class="status neutral">No deadline</span>
+}
+@if (ShowReview)
+{
+    @if (Submission.IsReviewed)
+    {
+        <span class="status reviewed">Reviewed</span>
+    }
+    else
+    {
+        <span class="status pending">Needs review</span>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public SubmissionDto Submission { get; set; } = default!;
+    [Parameter] public bool ShowReview { get; set; } = true;
+}

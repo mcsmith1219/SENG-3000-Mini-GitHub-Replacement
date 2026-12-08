@@ -2,7 +2,7 @@
 
 A small assignment-management system built for **SENG 3000 — Software Architecture and Design**. Instructors create assignments, students accept them and submit repository URLs, and instructors review the submissions.
 
-> **Status:** The API implements every functional requirement (USER, ASG, ACC, SUB, REV), the four-layer architecture, and the asynchronous acceptance workflow. The client is planned.
+> **Status:** The API implements every functional requirement (USER, ASG, ACC, SUB, REV), the four-layer architecture, and the asynchronous acceptance workflow. A Blazor web client covers the student and instructor flows.
 
 ## Features
 
@@ -14,7 +14,7 @@ A small assignment-management system built for **SENG 3000 — Software Architec
 - Students can resubmit; their history and latest submission timestamp are retained
 - Students can accept assignments; a background worker then creates their repository record and a notification
 - Instructors can list every submission to their assignments in one request
-- Planned: the client
+- Blazor web client for both roles, styled in ECU purple and gold
 
 The API uses password-based sign-in and role-based authorization for submissions.
 However, anyone can create an Instructor account, so this is not secure Instructor
@@ -65,13 +65,16 @@ interfaces. `LayerDependencyTests` fails the build's tests if these rules are br
 
 The acceptance is saved before the event is queued, so if the process stops, the worker queues any `Pending`
 acceptances again when it starts. Handling is idempotent, so an event processed twice does no harm.
-The Blazor client is not implemented yet.
+The Blazor client shows this as it happens: after **Accept** it shows `202 Accepted`, polls
+`GET /acceptances/{id}` until the status is `Completed`, and then links the new repository.
+`GET /acceptances` lists the signed-in student's acceptances so the client knows which assignments they accepted.
 
 ## Project Structure
 
 ```text
 mini-github-replacement/
 ├── src/
+│   ├── MiniGitHub.Client/           # Blazor web client (calls the API from the server)
 │   ├── MiniGitHub.Api/              # Presentation: endpoints, validation, auth
 │   ├── MiniGitHub.Application/      # Application: use cases and ports
 │   ├── MiniGitHub.Domain/           # Domain: entities, rules, events
@@ -93,9 +96,18 @@ git clone <repository-url>
 cd mini-github-replacement
 dotnet restore
 
-# Run the API
-dotnet run --project src/MiniGitHub.Api
+# Run the API (http://localhost:5035)
+dotnet run --project src/MiniGitHub.Api --launch-profile http
+
+# In a second terminal, run the web client (http://localhost:5272)
+dotnet run --project src/MiniGitHub.Client --launch-profile http
 ```
+
+Open http://localhost:5272, create an account on the **Create account** tab, and save the
+account ID it shows; you sign in with that ID and your password. The client calls the API
+from its own server process, so the API needs no CORS policy. Set `Api:BaseUrl` in
+`src/MiniGitHub.Client/appsettings.json` if the API runs at another address. Due dates are
+shown in Eastern time.
 
 The API creates `minigithub.db` automatically in its working directory. Override the
 `ConnectionStrings:MiniGitHub` configuration setting to use another SQLite database.

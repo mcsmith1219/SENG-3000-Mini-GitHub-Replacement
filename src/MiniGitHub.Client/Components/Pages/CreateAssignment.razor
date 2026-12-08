@@ -1,0 +1,151 @@
+@page "/assignments/new"
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+@inject NavigationManager Nav
+
+<PageTitle>Create assignment · MiniGitHub</PageTitle>
+
+@if (!Session.IsInstructor)
+{
+    <div class="page"><div class="card card-body empty">Only instructors can create assignments. <a href="assignments">Browse assignments</a>.</div></div>
+}
+else
+{
+    <div class="page">
+        <div class="cols" style="max-width:1224px;margin:0 auto">
+            <section class="main">
+                <div style="border-bottom:1px solid var(--border-default);padding-bottom:20px">
+                    <p class="eyebrow purple">SENG 3000 · Fall 2026</p>
+                    <h1 class="page-title">Create a new assignment</h1>
+                    <div class="muted">Students will see it right away in their Available assignments list and can accept it to get a repository.</div>
+                </div>
+
+                <form class="card card-body stack" style="gap:24px;padding:28px" @onsubmit="Create">
+                    <div class="field">
+                        <label for="title">Assignment title <span class="req">*</span></label>
+                        <input id="title" class="input" @bind="_title" @bind:event="oninput" placeholder="A4 · Quality Attribute Scenario" />
+                    </div>
+
+                    <div class="field">
+                        <label for="description">Description <span class="req">*</span></label>
+                        <div style="border:1px solid var(--border-default);border-radius:6px;overflow:hidden">
+                            <div class="row" style="background:var(--bg-inset);gap:0">
+                                <button type="button" class="tab @(_preview ? "" : "active")" style="margin:0;background:@(_preview ? "transparent" : "var(--bg-canvas)")" @onclick="() => _preview = false">Write</button>
+                                <button type="button" class="tab @(_preview ? "active" : "")" style="margin:0;background:@(_preview ? "var(--bg-canvas)" : "transparent")" @onclick="() => _preview = true">Preview</button>
+                            </div>
+                            @if (_preview)
+                            {
+                                <div class="prose" style="padding:12px;min-height:140px">@(string.IsNullOrWhiteSpace(_description) ? "Nothing to preview." : _description.Trim())</div>
+                            }
+                            else
+                            {
+                                <textarea id="description" class="input" style="border:0;border-radius:0" @bind="_description" @bind:event="oninput"
+                                          placeholder="What should students build, and how will it be graded?"></textarea>
+                            }
+                        </div>
+                        <span class="hint">Leading and trailing spaces are trimmed.</span>
+                    </div>
+
+                    <div class="field">
+                        <label>Due date <span class="req">*</span></label>
+                        <div class="form-grid">
+                            <div class="input-icon"><Icon Name="calendar" /><input class="input" type="date" @bind="_dueDate" aria-label="Due date" /></div>
+                            <div class="input-icon"><Icon Name="clock" /><input class="input" type="time" @bind="_dueTime" aria-label="Due time" /></div>
+                            <select class="input" @bind="_zoneId" aria-label="Time zone">
+                                @foreach (var z in Zones)
+                                {
+                                    <option value="@z.Id">@z.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="alert info" style="margin-top:4px"><Icon Name="info" /> <span>Submissions after this time are marked Late. You can change the due date later; timing for existing submissions updates automatically.</span></div>
+                    </div>
+
+                    <ErrorAlert Message="@_error" />
+
+                    <div class="row" style="justify-content:flex-end;border-top:1px solid var(--border-default);padding-top:20px">
+                        <a class="btn secondary" href="">Cancel</a>
+                        <button class="btn" type="submit" disabled="@_busy">@(_busy ? "Creating…" : "Create assignment")</button>
+                    </div>
+                </form>
+            </section>
+
+            <aside class="side" style="width:360px">
+                <p class="eyebrow">Student preview</p>
+                <div class="card gold-top card-body stack" style="gap:6px">
+                    <div class="h4" style="color:var(--text-link)">@(string.IsNullOrWhiteSpace(_title) ? "Assignment title" : _title.Trim())</div>
+                    <div class="clamp small">@(string.IsNullOrWhiteSpace(_description) ? "Description" : _description.Trim())</div>
+                    <div class="small muted">Due @(DueAt is { } d ? Format.Due(d) + " " + Format.CourseZoneLabel : "—")</div>
+                    <div><span class="btn" style="margin-top:6px;pointer-events:none">Accept</span></div>
+                </div>
+                <div class="card sailcloth card-body stack" style="gap:12px">
+                    <div class="h4" style="color:var(--brand-midnight)">Before you publish</div>
+                    <ul class="check-list purple small">
+                        <li><span class="tick"><Icon Name="check" Size="12" /></span> Title and description are required</li>
+                        <li><span class="tick"><Icon Name="check" Size="12" /></span> Due date needs a time and time zone</li>
+                        <li><span class="tick"><Icon Name="check" Size="12" /></span> Students can accept once; resubmissions are unlimited</li>
+                    </ul>
+                </div>
+            </aside>
+        </div>
+    </div>
+}
+
+@code {
+    private record Zone(string Id, string Label);
+
+    private static readonly Zone[] Zones =
+    [
+        new("America/New_York", "Eastern Time"),
+        new("America/Chicago", "Central Time"),
+        new("America/Denver", "Mountain Time"),
+        new("America/Los_Angeles", "Pacific Time"),
+        new("UTC", "UTC"),
+    ];
+
+    private string _title = "";
+    private string _description = "";
+    private DateOnly? _dueDate = DateOnly.FromDateTime(DateTime.Today.AddDays(7));
+    private TimeOnly? _dueTime = new(23, 59);
+    private string _zoneId = "America/New_York";
+    private bool _preview;
+    private bool _busy;
+    private string? _error;
+
+    /// <summary>The due date as an instant, using the chosen zone's offset on that date (handles daylight saving).</summary>
+    private DateTimeOffset? DueAt
+    {
+        get
+        {
+            if (_dueDate is not { } date || _dueTime is not { } time) return null;
+            var local = date.ToDateTime(time);
+            TimeZoneInfo zone;
+            try { zone = TimeZoneInfo.FindSystemTimeZoneById(_zoneId); }
+            catch (TimeZoneNotFoundException) { zone = TimeZoneInfo.Utc; }
+            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+        }
+    }
+
+    private async Task Create()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_title)) { _error = "Enter a title."; return; }
+        if (string.IsNullOrWhiteSpace(_description)) { _error = "Enter a description."; return; }
+        if (DueAt is not { } dueAt) { _error = "Pick a due date and time."; return; }
+
+        _busy = true;
+        try
+        {
+            var created = await Api.CreateAssignmentAsync(_title.Trim(), _description.Trim(), dueAt);
+            Nav.NavigateTo($"assignments/{created.Id}/review?created=true");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

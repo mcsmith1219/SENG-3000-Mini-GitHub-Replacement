@@ -1,0 +1,195 @@
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+@inject NavigationManager Nav
+
+<div class="page">
+    <div class="cols">
+        <aside class="side left">
+            <div class="row">
+                <span class="avatar lg">@Format.Initials(Session.Name)</span>
+                <div>
+                    <div class="h4">@Session.Name</div>
+                    <div class="small muted">Student · SENG 3000</div>
+                </div>
+            </div>
+            <div class="row" style="justify-content:space-between">
+                <p class="eyebrow">Your repositories</p>
+                <span class="small muted">@Repositories.Count()</span>
+            </div>
+            <div class="stack" style="gap:10px">
+                @if (_items is not null && !Repositories.Any())
+                {
+                    <span class="small muted">Accept an assignment to get a repository.</span>
+                }
+                @foreach (var item in Repositories)
+                {
+                    <a class="row strong" style="gap:8px" href="repositories/@item.Acceptance!.RepositoryId">
+                        <Icon Name="repo" /> @Format.RepoName(Session.Name, item.Assignment.Title)
+                    </a>
+                }
+            </div>
+            @if (NextDeadline is { } next)
+            {
+                <div class="card dark card-body stack" style="gap:8px;padding:16px">
+                    <p class="eyebrow gold">Next deadline</p>
+                    <div class="h4">@next.Assignment.Title</div>
+                    <div class="small" style="color:var(--brand-haze)">Due @Format.DueLong(next.Assignment.DueAt)</div>
+                    <div class="progress"><span style="width:@ElapsedPercent(next.Assignment.DueAt)%"></span></div>
+                    <div class="small" style="color:var(--brand-gold)">@Format.Remaining(next.Assignment.DueAt) left</div>
+                </div>
+            }
+        </aside>
+
+        <section class="main">
+            <div>
+                <p class="eyebrow purple">Fall 2026 · Software Architecture and Design</p>
+                <h1 class="page-title">Welcome back, @FirstName</h1>
+            </div>
+
+            <ErrorAlert Message="@_error" />
+
+            <div class="stat-row">
+                <div class="stat" style="--accent:var(--brand-purple)">
+                    <div class="value">@(_items?.Count(i => !i.IsAccepted) ?? 0)</div>
+                    <div class="label">Open assignments</div>
+                </div>
+                <div class="stat" style="--accent:var(--brand-lagoon)">
+                    <div class="value">@(_items?.Sum(i => i.SubmissionCount) ?? 0)</div>
+                    <div class="label">Submissions sent</div>
+                </div>
+                <div class="stat" style="--accent:var(--brand-gold)">
+                    <div class="value">@(_items?.Count(i => i.Latest?.IsReviewed == true) ?? 0)</div>
+                    <div class="label">Reviewed by instructor</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <Icon Name="list" Size="18" />
+                    <span class="title">Available assignments</span>
+                    <button class="chip @(_filter == "all" ? "active" : "")" @onclick='() => _filter = "all"'>All</button>
+                    <button class="chip @(_filter == "accepted" ? "active" : "")" @onclick='() => _filter = "accepted"'>Accepted</button>
+                    <button class="chip @(_filter == "new" ? "active" : "")" @onclick='() => _filter = "new"'>Not started</button>
+                </div>
+                @if (_items is null)
+                {
+                    <div class="loading">Loading assignments…</div>
+                }
+                else if (!Filtered.Any())
+                {
+                    <div class="empty">No assignments here yet.</div>
+                }
+                else
+                {
+                    @foreach (var item in Filtered)
+                    {
+                        <StudentAssignmentRow Item="item" OnChanged="Load" />
+                    }
+                }
+            </div>
+        </section>
+
+        <aside class="side">
+            <p class="eyebrow">Recent activity</p>
+            <div class="card card-body">
+                @if (Activity.Count == 0)
+                {
+                    <div class="small muted">Nothing yet. Accept an assignment to get started.</div>
+                }
+                else
+                {
+                    <div class="timeline">
+                        @foreach (var a in Activity.Take(6))
+                        {
+                            <div class="timeline-item">
+                                <span class="dot" style="background:@a.Color"></span>
+                                <div>
+                                    <div class="strong">@a.Title</div>
+                                    @if (a.Link is not null)
+                                    {
+                                        <a class="small" href="@a.Link">@a.Subtitle</a>
+                                    }
+                                    else
+                                    {
+                                        <div class="small" style="color:var(--text-link)">@a.Subtitle</div>
+                                    }
+                                    <div class="small muted">@Format.Ago(a.At)</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="card sailcloth card-body stack" style="gap:8px">
+                <div class="h4" style="color:var(--brand-midnight)">How submissions work</div>
+                <div class="small">Paste your repository URL to submit. You can resubmit any time; your instructor reviews your latest attempt.</div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private List<StudentAssignment>? _items;
+    private List<NotificationDto> _notifications = [];
+    private string _filter = "all";
+    private string? _error;
+
+    private record ActivityItem(string Title, string Subtitle, string? Link, DateTimeOffset At, string Color);
+
+    private string FirstName => Session.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+
+    private IEnumerable<StudentAssignment> Repositories =>
+        _items?.Where(i => i.Acceptance?.RepositoryId is not null) ?? [];
+
+    private IEnumerable<StudentAssignment> Filtered => _filter switch
+    {
+        "accepted" => _items!.Where(i => i.IsAccepted),
+        "new" => _items!.Where(i => !i.IsAccepted),
+        _ => _items!
+    };
+
+    private StudentAssignment? NextDeadline =>
+        _items?.Where(i => i.Assignment.DueAt > DateTimeOffset.UtcNow).MinBy(i => i.Assignment.DueAt);
+
+    private List<ActivityItem> Activity
+    {
+        get
+        {
+            if (_items is null) return [];
+            var list = new List<ActivityItem>();
+            foreach (var n in _notifications)
+                list.Add(new("Repository created", n.Message, n.RepositoryId is { } r ? $"repositories/{r}" : null, n.CreatedAt, "var(--brand-lagoon)"));
+            foreach (var i in _items)
+                foreach (var s in i.History?.Submissions ?? [])
+                    list.Add(new(s.IsLate == true ? "You submitted after the deadline" : "You submitted on time",
+                        i.Assignment.Title, $"assignments/{i.Assignment.Id}", s.SubmittedAt ?? DateTimeOffset.MinValue,
+                        s.IsLate == true ? "var(--status-danger)" : "var(--brand-purple)"));
+            return list.OrderByDescending(a => a.At).ToList();
+        }
+    }
+
+    private static int ElapsedPercent(DateTimeOffset? dueAt)
+    {
+        if (dueAt is not { } d) return 0;
+        var left = (d - DateTimeOffset.UtcNow).TotalDays;
+        return (int)Math.Clamp(100 - left / 14 * 100, 4, 100);
+    }
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            var itemsTask = StudentOverview.LoadAsync(Api);
+            _notifications = (await Api.ListNotificationsAsync()).ToList();
+            _items = await itemsTask;
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _items ??= [];
+        }
+    }
+}

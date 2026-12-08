@@ -1,0 +1,13 @@
+@page "/"
+@inject AuthSession Session
+
+<PageTitle>Dashboard · MiniGitHub</PageTitle>
+
+@if (Session.IsInstructor)
+{
+    <InstructorDashboard />
+}
+else
+{
+    <StudentDashboard />
+}

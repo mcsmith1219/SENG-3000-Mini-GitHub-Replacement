@@ -1,0 +1,312 @@
+@page "/assignments/{Id:guid}/review"
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+
+<PageTitle>Review · @(_assignment?.Title ?? "Assignment") · MiniGitHub</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading">Loading submissions…</div>
+}
+else if (_assignment is null)
+{
+    <div class="page"><div class="card card-body empty">@(_error ?? "Assignment not found.") <a href="">Back to dashboard</a></div></div>
+}
+else
+{
+    <div class="page-head no-tabs">
+        <div class="page-head-inner">
+            <div class="breadcrumb">
+                <a href="">My assignments</a> / <a href="assignments/@_assignment.Id">@_assignment.Title</a> / <span class="current">Submissions</span>
+            </div>
+            <div class="page-head-row">
+                <div>
+                    <p class="eyebrow purple">Instructor view</p>
+                    <h1 class="page-title sm">@_assignment.Title</h1>
+                    <div class="muted">Due @Format.DueLong(_assignment.DueAt) · @_latest.Count student@(_latest.Count == 1 ? "" : "s") submitted</div>
+                </div>
+                @if (IsOwner)
+                {
+                    <div class="actions">
+                        <button class="btn secondary" @onclick="OpenDueDate">Change due date</button>
+                        <button class="btn" disabled="@(_busy || _latest.All(s => s.IsReviewed))" @onclick="MarkAllLatest">Mark all latest as reviewed</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="page stack" style="gap:20px">
+        @if (Created)
+        {
+            <div class="alert success"><Icon Name="check" /> <span>Assignment created. Students can see it now and accept it from their Available assignments list.</span></div>
+        }
+        <ErrorAlert Message="@_error" />
+
+        @if (!IsOwner)
+        {
+            <div class="card card-body empty">Only the instructor who created this assignment can review its submissions.</div>
+        }
+        else
+        {
+            <div class="stat-row">
+                <div class="stat" style="--accent:var(--brand-purple)"><div class="value">@_latest.Count</div><div class="label">Students submitted</div></div>
+                <div class="stat" style="--accent:var(--brand-gold)"><div class="value">@_latest.Count(s => !s.IsReviewed)</div><div class="label">Waiting for review</div></div>
+                <div class="stat" style="--accent:var(--status-danger)"><div class="value">@_latest.Count(s => s.IsLate == true)</div><div class="label">Submitted late</div></div>
+                <div class="stat" style="--accent:var(--brand-seaweed)"><div class="value">@_latest.Count(s => s.IsReviewed)</div><div class="label">Reviewed</div></div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <button class="chip @(_view == "latest" ? "active" : "")" @onclick='() => _view = "latest"'>Latest per student <span class="n">@_latest.Count</span></button>
+                    <button class="chip @(_view == "all" ? "active" : "")" @onclick='() => _view = "all"'>All attempts <span class="n">@_all.Count</span></button>
+                    <button class="chip @(_view == "review" ? "active" : "")" @onclick='() => _view = "review"'>Needs review <span class="n">@_latest.Count(s => !s.IsReviewed)</span></button>
+                    <button class="chip @(_view == "late" ? "active" : "")" @onclick='() => _view = "late"'>Late <span class="n">@_latest.Count(s => s.IsLate == true)</span></button>
+                    <span class="title"></span>
+                    <div class="header-search" style="background:var(--bg-canvas);border-color:var(--border-default);color:var(--text-muted);width:240px">
+                        <Icon Name="search" />
+                        <input style="color:var(--text-primary)" placeholder="Filter students…" @bind="_filter" @bind:event="oninput" />
+                    </div>
+                </div>
+                @if (Rows.Count == 0)
+                {
+                    <div class="empty">@(_all.Count == 0 ? "No submissions yet. They'll appear here as students submit." : "Nothing matches this filter.")</div>
+                }
+                else
+                {
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Repository URL</th>
+                                <th>Submitted</th>
+                                <th>Timing</th>
+                                <th>Attempts</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Rows)
+                            {
+                                var attempts = Attempts(s.StudentId);
+                                <tr>
+                                    <td>
+                                        <div class="row" style="gap:8px">
+                                            <span class="avatar sm">@Format.Initials(Name(s.StudentId))</span>
+                                            <span class="strong">@Name(s.StudentId)</span>
+                                        </div>
+                                    </td>
+                                    <td><a class="mono truncate" href="@s.RepositoryUrl" target="_blank" rel="noopener noreferrer" title="@s.RepositoryUrl">@s.RepositoryUrl</a></td>
+                                    <td class="small">@Format.Short(s.SubmittedAt)</td>
+                                    <td><SubmissionBadges Submission="s" ShowReview="false" /></td>
+                                    <td>
+                                        <button class="chip" title="Show this student's history" @onclick="() => Toggle(s.StudentId)">
+                                            @attempts.Count attempt@(attempts.Count == 1 ? "" : "s") <Icon Name="@(_expanded.Contains(s.StudentId) ? "chevron-down" : "chevron")" Size="10" />
+                                        </button>
+                                    </td>
+                                    <td>@if (s.IsReviewed) { <span class="status reviewed">Reviewed</span> } else { <span class="status pending">Needs review</span> }</td>
+                                    <td style="text-align:right">
+                                        @if (!s.IsReviewed)
+                                        {
+                                            <button class="btn sm" disabled="@_busy" @onclick="() => MarkReviewed(s)">Mark reviewed</button>
+                                        }
+                                        else
+                                        {
+                                            <a class="btn secondary sm" href="@s.RepositoryUrl" target="_blank" rel="noopener noreferrer">View</a>
+                                        }
+                                    </td>
+                                </tr>
+                                @if (_view != "all" && _expanded.Contains(s.StudentId))
+                                {
+                                    var n = attempts.Count;
+                                    @foreach (var h in attempts)
+                                    {
+                                        <tr class="sub">
+                                            <td class="small muted" style="padding-left:52px">Attempt #@(n--)@(h.Id == attempts[0].Id ? " · latest" : "")</td>
+                                            <td><a class="mono truncate small" href="@h.RepositoryUrl" target="_blank" rel="noopener noreferrer">@h.RepositoryUrl</a></td>
+                                            <td class="small">@Format.Short(h.SubmittedAt)</td>
+                                            <td><SubmissionBadges Submission="h" ShowReview="false" /></td>
+                                            <td></td>
+                                            <td>@if (h.IsReviewed) { <span class="status reviewed">Reviewed</span> } else { <span class="status neutral">Not reviewed</span> }</td>
+                                            <td style="text-align:right">
+                                                @if (!h.IsReviewed)
+                                                {
+                                                    <button class="btn secondary sm" disabled="@_busy" @onclick="() => MarkReviewed(h)">Mark reviewed</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            }
+                        </tbody>
+                    </table>
+                }
+                <div class="card-foot">
+                    Showing @Rows.Count @(_view == "all" ? "attempts" : "students")@(_view == "all" ? "" : " · only each student's latest submission is considered") · times in Eastern time
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (_editingDue)
+    {
+        <div class="modal-backdrop" @onclick="() => _editingDue = false">
+            <div class="card modal" @onclick:stopPropagation="true">
+                <div class="card-head"><span class="title">Change due date</span></div>
+                <div class="card-body stack">
+                    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+                        <input class="input" type="date" @bind="_dueDate" aria-label="Due date" />
+                        <input class="input" type="time" @bind="_dueTime" aria-label="Due time" />
+                    </div>
+                    <div class="small muted">Eastern time. On-time and late labels for existing submissions update automatically.</div>
+                    <ErrorAlert Message="@_dueError" />
+                    <div class="row" style="justify-content:flex-end">
+                        <button class="btn secondary" @onclick="() => _editingDue = false">Cancel</button>
+                        <button class="btn" disabled="@_busy" @onclick="SaveDueDate">Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery] public bool Created { get; set; }
+
+    private AssignmentDto? _assignment;
+    private List<SubmissionDto> _all = [];
+    private List<SubmissionDto> _latest = [];
+    private Dictionary<Guid, string> _names = [];
+    private readonly HashSet<Guid> _expanded = [];
+    private string _view = "latest";
+    private string _filter = "";
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    private bool _editingDue;
+    private DateOnly? _dueDate;
+    private TimeOnly? _dueTime;
+    private string? _dueError;
+
+    private bool IsOwner => _assignment?.InstructorId == Session.UserId;
+    private string Name(Guid id) => _names.GetValueOrDefault(id, Format.ShortId(id));
+
+    private List<SubmissionDto> Attempts(Guid studentId) =>
+        _all.Where(s => s.StudentId == studentId).OrderByDescending(s => s.SubmittedAt).ToList();
+
+    private List<SubmissionDto> Rows
+    {
+        get
+        {
+            IEnumerable<SubmissionDto> rows = _view switch
+            {
+                "all" => _all.OrderByDescending(s => s.SubmittedAt),
+                "review" => _latest.Where(s => !s.IsReviewed),
+                "late" => _latest.Where(s => s.IsLate == true),
+                _ => _latest
+            };
+            if (!string.IsNullOrWhiteSpace(_filter))
+                rows = rows.Where(s => Name(s.StudentId).Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                                       s.RepositoryUrl.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+            return rows.ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _assignment = await Api.GetAssignmentAsync(Id);
+            if (_assignment is not null && IsOwner)
+                await LoadSubmissions();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _loading = false;
+    }
+
+    private async Task LoadSubmissions()
+    {
+        // GET /submissions returns every attempt; /submissions/latest returns one per student (REV-01, REV-03).
+        var all = Api.ListAssignmentSubmissionsAsync(Id);
+        _latest = (await Api.ListLatestSubmissionsAsync(Id)).OrderByDescending(s => s.SubmittedAt).ToList();
+        _all = (await all).ToList();
+        _names = await Api.GetUserNamesAsync(_all.Select(s => s.StudentId));
+    }
+
+    private void Toggle(Guid studentId)
+    {
+        if (!_expanded.Remove(studentId))
+            _expanded.Add(studentId);
+    }
+
+    private async Task MarkReviewed(SubmissionDto submission)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.MarkReviewedAsync(submission.Id);
+            await LoadSubmissions();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _busy = false;
+    }
+
+    private async Task MarkAllLatest()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            foreach (var s in _latest.Where(s => !s.IsReviewed))
+                await Api.MarkReviewedAsync(s.Id);
+            await LoadSubmissions();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _busy = false;
+    }
+
+    private void OpenDueDate()
+    {
+        var current = Format.ToCourse(_assignment!.DueAt ?? DateTimeOffset.UtcNow.AddDays(7));
+        _dueDate = DateOnly.FromDateTime(current.DateTime);
+        _dueTime = TimeOnly.FromDateTime(current.DateTime);
+        _dueError = null;
+        _editingDue = true;
+    }
+
+    private async Task SaveDueDate()
+    {
+        if (_dueDate is not { } date || _dueTime is not { } time)
+        {
+            _dueError = "Pick a date and time.";
+            return;
+        }
+        var local = date.ToDateTime(time);
+        var dueAt = new DateTimeOffset(local, Format.CourseZone.GetUtcOffset(local));
+        _busy = true;
+        try
+        {
+            _assignment = await Api.SetDueDateAsync(Id, dueAt);
+            await LoadSubmissions();
+            _editingDue = false;
+        }
+        catch (ApiException ex)
+        {
+            _dueError = ex.Message;
+        }
+        _busy = false;
+    }
+}

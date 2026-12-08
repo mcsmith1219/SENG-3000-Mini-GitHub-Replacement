@@ -1,0 +1,235 @@
+@page "/assignments/{Id:guid}"
+@implements IDisposable
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+
+<PageTitle>@(_item?.Assignment.Title ?? "Assignment") · MiniGitHub</PageTitle>
+
+@if (_loading)
+{
+    <div class="loading">Loading assignment…</div>
+}
+else if (_item is null)
+{
+    <div class="page"><div class="card card-body empty">@(_error ?? "Assignment not found.") <a href="assignments">Back to assignments</a></div></div>
+}
+else
+{
+    var a = _item.Assignment;
+    <div class="page-head">
+        <div class="page-head-inner">
+            <div class="breadcrumb"><a href="assignments">Assignments</a> / <span class="current">@a.Title</span></div>
+            <div class="page-head-row">
+                <div>
+                    <div class="title-line">
+                        <h1 class="page-title sm">@a.Title</h1>
+                        @if (Session.IsStudent) { <span class="status @_item.Status.Css">@_item.Status.Text</span> }
+                    </div>
+                    <div class="muted">Posted by @_instructor · Due @Format.DueLong(a.DueAt)</div>
+                </div>
+                <div class="actions">
+                    @if (Session.IsInstructor && a.InstructorId == Session.UserId)
+                    {
+                        <a class="btn" href="assignments/@a.Id/review">Review submissions</a>
+                    }
+                    @if (_item.Acceptance?.RepositoryId is { } repoId)
+                    {
+                        <a class="btn secondary" href="repositories/@repoId">Open repository</a>
+                    }
+                    @if (Session.IsStudent && _item.Acceptance?.IsCompleted == true)
+                    {
+                        <button class="btn gold" @onclick='() => _tab = "overview"'>Submit work</button>
+                    }
+                </div>
+            </div>
+            @if (Session.IsStudent)
+            {
+                <div class="tabs">
+                    <button class="tab @(_tab == "overview" ? "active" : "")" @onclick='() => _tab = "overview"'>Overview</button>
+                    <button class="tab @(_tab == "submissions" ? "active" : "")" @onclick='() => _tab = "submissions"'>My submissions <span class="counter">@_item.SubmissionCount</span></button>
+                </div>
+            }
+            else
+            {
+                <div style="height:20px"></div>
+            }
+        </div>
+    </div>
+
+    <div class="page">
+        <div class="cols">
+            <section class="main">
+                @if (_tab == "submissions")
+                {
+                    <SubmissionHistory History="_item.History" />
+                }
+                else
+                {
+                    <div class="card">
+                        <div class="card-head"><Icon Name="book" /> <span class="title" style="font-size:14px">Assignment brief</span></div>
+                        <div class="card-body stack">
+                            <h2 class="section-title" style="font-size:18px">@a.Title</h2>
+                            <div class="prose">@a.Description</div>
+                        </div>
+                    </div>
+
+                    @if (Session.IsStudent)
+                    {
+                        @if (!_item.IsAccepted || _item.Acceptance is { IsCompleted: false })
+                        {
+                            <div class="card card-body stack">
+                                <h2 class="section-title">Accept this assignment</h2>
+                                <div class="muted">Accepting creates your repository record. The API answers right away (202 Accepted) and a background worker finishes the repository; this page polls until it's ready.</div>
+                                <div><AcceptButton AssignmentId="a.Id" Pending="_item.Acceptance" ShowDetail="true" OnCompleted="_ => Load()" /></div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="card card-body stack" id="submit">
+                                <div class="row" style="justify-content:space-between">
+                                    <h2 class="section-title">Submit your work</h2>
+                                    @if (a.DueAt is null)
+                                    {
+                                        <span class="status neutral">No due date set</span>
+                                    }
+                                    else if (IsPastDue)
+                                    {
+                                        <span class="status late">Late if sent now</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status ontime">On time if sent now</span>
+                                    }
+                                </div>
+                                <div class="muted">Paste the URL of your repository. You can resubmit as many times as you need; every attempt is kept and your instructor reviews the latest one.</div>
+                                <form class="row" style="align-items:flex-start" @onsubmit="Submit">
+                                    <div class="input-icon grow">
+                                        <Icon Name="link" />
+                                        <input class="input mono" @bind="_url" @bind:event="oninput" placeholder="https://github.com/your-name/@Format.Slug(a.Title)" aria-label="Repository URL" />
+                                    </div>
+                                    <button class="btn" type="submit" disabled="@_submitting">@(_submitting ? "Submitting…" : "Submit")</button>
+                                </form>
+                                <span class="hint small muted">Must be an http or https URL, up to 2,048 characters.</span>
+                                <ErrorAlert Message="@_submitError" />
+                                @if (_justSubmitted is { } s)
+                                {
+                                    <div class="alert @(s.IsLate == true ? "danger" : "success")">
+                                        <Icon Name="check" />
+                                        <span>Submitted @Format.When(s.SubmittedAt) @Format.CourseZoneLabel: <strong>@(s.IsLate == true ? "late" : "on time")</strong>. The server records the time, so this is what your instructor sees.</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        <SubmissionHistory History="_item.History" />
+                    }
+                }
+            </section>
+
+            <aside class="side">
+                <div class="card dark card-body" style="padding:20px">
+                    <p class="eyebrow gold">@(IsPastDue ? "Deadline passed" : "Time remaining")</p>
+                    <div class="countdown">@(Format.Remaining(a.DueAt) ?? (a.DueAt is null ? "No deadline" : "Closed"))</div>
+                    <div class="small" style="color:var(--brand-haze)">Due @Format.DueLong(a.DueAt). Submissions after this time are marked late.</div>
+                </div>
+                <div class="card card-body">
+                    <div class="h4" style="margin-bottom:14px">Details</div>
+                    <dl class="details" style="margin:0">
+                        <dt>Instructor</dt>
+                        <dd>@_instructor</dd>
+                        @if (_item.Acceptance is { } acc)
+                        {
+                            <dt>Accepted</dt>
+                            <dd>@Format.When(acc.AcceptedAt)</dd>
+                            <dt>Repository</dt>
+                            <dd>
+                                @if (acc.RepositoryId is { } r)
+                                {
+                                    <a href="repositories/@r">@Format.RepoName(Session.Name, a.Title)</a>
+                                }
+                                else
+                                {
+                                    <span class="muted">Being created…</span>
+                                }
+                            </dd>
+                        }
+                        <dt>Assignment ID</dt>
+                        <dd class="mono" style="font-weight:400;word-break:break-all">@a.Id</dd>
+                    </dl>
+                </div>
+            </aside>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private StudentAssignment? _item;
+    private string _instructor = "";
+    private bool _loading = true;
+    private string? _error;
+    private string _tab = "overview";
+    private string _url = "";
+    private bool _submitting;
+    private string? _submitError;
+    private SubmissionDto? _justSubmitted;
+    private Timer? _clock;
+
+    private bool IsPastDue => _item?.Assignment.DueAt is { } d && d < DateTimeOffset.UtcNow;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Load();
+        _clock ??= new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            if (Session.IsStudent)
+                _item = await StudentOverview.LoadOneAsync(Api, Id);
+            else if (await Api.GetAssignmentAsync(Id) is { } assignment)
+                _item = new StudentAssignment(assignment, null, null);
+            if (_item is not null)
+            {
+                _instructor = (await Api.GetUserAsync(_item.Assignment.InstructorId))?.Name ?? "an instructor";
+                if (string.IsNullOrEmpty(_url) && _item.Latest is { } latest)
+                    _url = latest.RepositoryUrl;
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        _loading = false;
+    }
+
+    private async Task Submit()
+    {
+        _submitError = null;
+        _justSubmitted = null;
+        var url = _url.Trim();
+        if (url.Length is 0 or > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+        {
+            _submitError = "Enter an absolute http or https URL, like https://github.com/you/repo.";
+            return;
+        }
+        _submitting = true;
+        try
+        {
+            _justSubmitted = await Api.SubmitAsync(Id, url);
+            await Load();
+        }
+        catch (ApiException ex)
+        {
+            _submitError = ex.Message;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    public void Dispose() => _clock?.Dispose();
+}

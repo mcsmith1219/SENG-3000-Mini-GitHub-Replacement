@@ -1,0 +1,8 @@
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="alert danger" role="alert"><Icon Name="info" /> <span>@Message</span></div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+}

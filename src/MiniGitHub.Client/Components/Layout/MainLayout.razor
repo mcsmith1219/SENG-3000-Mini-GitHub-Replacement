@@ -1,0 +1,172 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthSession Session
+@inject MiniGitHubApi Api
+@inject NavigationManager Nav
+
+@if (!_ready)
+{
+    <div class="loading">Loading…</div>
+}
+else if (Session.IsSignedIn)
+{
+    <header class="app-header">
+        <a class="brand" href="">
+            <img src="img/app-mark.svg" alt="" />
+            <span class="brand-name">MiniGitHub</span>
+            <span class="brand-course">SENG 3000 · ECU</span>
+        </a>
+        <form class="header-search" @onsubmit="Search">
+            <Icon Name="search" />
+            <input placeholder="Search assignments…" @bind="_search" aria-label="Search assignments" />
+        </form>
+        <nav class="header-nav">
+            <NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink>
+            <NavLink href="assignments">Assignments</NavLink>
+            @if (Session.IsStudent)
+            {
+                <NavLink href="repositories">Repositories</NavLink>
+            }
+            <NavLink href="submissions">Submissions</NavLink>
+        </nav>
+        <div class="header-spacer"></div>
+        @if (Session.IsInstructor)
+        {
+            <a class="btn gold sm" href="assignments/new"><Icon Name="plus" Size="14" /> New assignment</a>
+        }
+        <div class="dropdown">
+            <button class="icon-button" title="Notifications" @onclick="ToggleNotifications">
+                <Icon Name="bell" Size="20" />
+                @if (UnseenCount > 0)
+                {
+                    <span class="badge-dot">@UnseenCount</span>
+                }
+            </button>
+            @if (_showNotifications)
+            {
+                <div class="dropdown-panel">
+                    <header>Notifications</header>
+                    <div class="dropdown-list">
+                        @if (_notifications.Count == 0)
+                        {
+                            <div class="empty small">No notifications yet. Accepting an assignment sends one when its repository is ready.</div>
+                        }
+                        @foreach (var n in _notifications)
+                        {
+                            <a class="menu-item" href="@(n.RepositoryId is { } r ? $"repositories/{r}" : "")" @onclick="() => _showNotifications = false">
+                                <div class="strong">@n.Message</div>
+                                <div class="small muted">@Format.Ago(n.CreatedAt)</div>
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="dropdown">
+            <button class="avatar" title="@Session.Name" @onclick="() => _showMenu = !_showMenu">@Format.Initials(Session.Name)</button>
+            @if (_showMenu)
+            {
+                <div class="dropdown-panel" style="width:280px">
+                    <header>
+                        <div>@Session.Name</div>
+                        <div class="small muted" style="font-weight:400">@Session.State!.Role</div>
+                    </header>
+                    <div style="padding:12px 16px">
+                        <div class="small muted">Account ID (use it to sign in)</div>
+                        <div class="mono small" style="word-break:break-all">@Session.UserId</div>
+                    </div>
+                    <button class="menu-item" @onclick="SignOut">Sign out</button>
+                </div>
+            }
+        </div>
+    </header>
+    <main @onclick="CloseMenus">
+        @Body
+    </main>
+}
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private bool _ready;
+    private bool _showNotifications;
+    private bool _showMenu;
+    private string _search = "";
+    private List<NotificationDto> _notifications = [];
+    private DateTimeOffset _lastSeen = DateTimeOffset.MinValue;
+    private Timer? _timer;
+
+    private int UnseenCount => _notifications.Count(n => n.CreatedAt > _lastSeen);
+
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        await Session.RestoreAsync();
+        if (!Session.IsSignedIn)
+        {
+            Nav.NavigateTo("login", replace: true);
+            return;
+        }
+        _ready = true;
+        StateHasChanged();
+        await RefreshNotifications();
+        // Poll so the bell lights up when the background worker finishes an acceptance.
+        _timer = new Timer(_ => InvokeAsync(RefreshNotifications), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    }
+
+    private void OnSessionChanged()
+    {
+        if (_ready && !Session.IsSignedIn)
+            InvokeAsync(() => Nav.NavigateTo("login"));
+    }
+
+    private async Task RefreshNotifications()
+    {
+        if (!Session.IsSignedIn)
+            return;
+        try
+        {
+            _notifications = (await Api.ListNotificationsAsync()).ToList();
+            StateHasChanged();
+        }
+        catch (ApiException) { /* Shown on the next successful poll. */ }
+    }
+
+    private async Task ToggleNotifications()
+    {
+        _showMenu = false;
+        _showNotifications = !_showNotifications;
+        if (_showNotifications)
+        {
+            await RefreshNotifications();
+            _lastSeen = DateTimeOffset.UtcNow;
+        }
+    }
+
+    private void CloseMenus()
+    {
+        _showMenu = false;
+        _showNotifications = false;
+    }
+
+    private void Search() => Nav.NavigateTo($"assignments?q={Uri.EscapeDataString(_search)}");
+
+    private async Task SignOut()
+    {
+        _showMenu = false;
+        await Session.SignOutAsync();
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        _timer?.Dispose();
+    }
+}

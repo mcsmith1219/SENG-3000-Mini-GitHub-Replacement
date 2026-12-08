@@ -1,0 +1,143 @@
+@inject MiniGitHubApi Api
+@inject AuthSession Session
+
+<div class="page">
+    <div class="cols">
+        <section class="main">
+            <div class="page-head-row" style="margin:0;align-items:flex-end">
+                <div>
+                    <p class="eyebrow purple">Instructor view · SENG 3000 · Fall 2026</p>
+                    <h1 class="page-title">Welcome back, @Session.Name</h1>
+                </div>
+                <a class="btn" href="assignments/new"><Icon Name="plus" Size="14" /> Create assignment</a>
+            </div>
+
+            <ErrorAlert Message="@_error" />
+
+            <div class="stat-row">
+                <div class="stat" style="--accent:var(--brand-purple)">
+                    <div class="value">@Mine.Count</div>
+                    <div class="label">Assignments posted</div>
+                </div>
+                <div class="stat" style="--accent:var(--brand-lagoon)">
+                    <div class="value">@Latest.Count</div>
+                    <div class="label">Latest submissions</div>
+                </div>
+                <div class="stat" style="--accent:var(--brand-gold)">
+                    <div class="value">@Latest.Count(s => !s.IsReviewed)</div>
+                    <div class="label">Waiting for review</div>
+                </div>
+                <div class="stat" style="--accent:var(--status-danger)">
+                    <div class="value">@Latest.Count(s => s.IsLate == true)</div>
+                    <div class="label">Submitted late</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <Icon Name="list" Size="18" />
+                    <span class="title">Your assignments</span>
+                    <a class="small" href="assignments">Browse all assignments</a>
+                </div>
+                @if (_assignments is null)
+                {
+                    <div class="loading">Loading…</div>
+                }
+                else if (Mine.Count == 0)
+                {
+                    <div class="empty">
+                        <p>You haven't posted any assignments yet.</p>
+                        <a class="btn" href="assignments/new">Create your first assignment</a>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var a in Mine)
+                    {
+                        var latest = SubmissionMath.LatestPerStudent(_submissions.Where(s => s.AssignmentId == a.Id));
+                        var waiting = latest.Count(s => !s.IsReviewed);
+                        <div class="list-row">
+                            <div class="grow stack" style="gap:4px">
+                                <div class="row wrap" style="gap:10px">
+                                    <a class="title-link" href="assignments/@a.Id/review">@a.Title</a>
+                                    @if (a.DueAt < DateTimeOffset.UtcNow)
+                                    {
+                                        <span class="status neutral">Closed</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status">Open</span>
+                                    }
+                                </div>
+                                <div class="clamp">@a.Description</div>
+                                <div class="meta">Due @Format.Due(a.DueAt) @Format.CourseZoneLabel · @latest.Count student@(latest.Count == 1 ? "" : "s") submitted · @waiting waiting for review</div>
+                            </div>
+                            <a class="btn @(waiting > 0 ? "" : "secondary")" href="assignments/@a.Id/review">Review submissions</a>
+                        </div>
+                    }
+                }
+            </div>
+        </section>
+
+        <aside class="side">
+            <p class="eyebrow">Recent submissions</p>
+            <div class="card card-body">
+                @if (_submissions.Count == 0)
+                {
+                    <div class="small muted">No submissions yet.</div>
+                }
+                else
+                {
+                    <div class="timeline">
+                        @foreach (var s in _submissions.Take(6))
+                        {
+                            <div class="timeline-item">
+                                <span class="dot" style="background:@(s.IsLate == true ? "var(--status-danger)" : "var(--brand-purple)")"></span>
+                                <div>
+                                    <div class="strong">@Name(s.StudentId) submitted@(s.IsLate == true ? " late" : "")</div>
+                                    <a class="small" href="assignments/@s.AssignmentId/review">@Title(s.AssignmentId)</a>
+                                    <div class="small muted">@(s.SubmittedAt is { } t ? Format.Ago(t) : "")</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="card sailcloth card-body stack" style="gap:8px">
+                <div class="h4" style="color:var(--brand-midnight)">Reviewing work</div>
+                <div class="small">Students can resubmit as often as they like. Review each student's latest attempt; earlier attempts stay in their history.</div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private List<AssignmentDto>? _assignments;
+    private List<SubmissionDto> _submissions = [];
+    private Dictionary<Guid, string> _names = [];
+    private string? _error;
+
+    private List<AssignmentDto> Mine => _assignments?.Where(a => a.InstructorId == Session.UserId).ToList() ?? [];
+
+    private List<SubmissionDto> Latest =>
+        _submissions.GroupBy(s => s.AssignmentId).SelectMany(g => SubmissionMath.LatestPerStudent(g)).ToList();
+
+    private string Name(Guid id) => _names.GetValueOrDefault(id, Format.ShortId(id));
+    private string Title(Guid? id) => _assignments?.FirstOrDefault(a => a.Id == id)?.Title ?? "Assignment";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var assignments = Api.ListAssignmentsAsync();
+            _submissions = (await Api.ListInstructorSubmissionsAsync()).ToList();
+            _assignments = (await assignments).OrderBy(a => a.DueAt ?? DateTimeOffset.MaxValue).ToList();
+            _names = await Api.GetUserNamesAsync(_submissions.Select(s => s.StudentId));
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _assignments ??= [];
+        }
+    }
+}

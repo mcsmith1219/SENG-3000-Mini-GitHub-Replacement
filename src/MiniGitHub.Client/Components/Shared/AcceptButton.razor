@@ -1,0 +1,94 @@
+@* Accepts an assignment and follows the asynchronous workflow: POST returns 202 Accepted, then the page polls
+   GET /acceptances/{id} until the background worker has created the repository. *@
+@inject MiniGitHubApi Api
+
+@if (_acceptance is null && !_busy)
+{
+    <button class="btn @Css" @onclick="Accept">Accept</button>
+}
+else
+{
+    <div class="stack" style="gap:6px;align-items:flex-end">
+        <div class="steps">
+            <span class="step done"><Icon Name="check" Size="12" /> 202 Accepted</span>
+            @if (_acceptance?.IsCompleted == true)
+            {
+                <span class="step done"><Icon Name="check" Size="12" /> Repository ready</span>
+            }
+            else
+            {
+                <span class="step active"><span class="spinner"></span> Worker creating repository</span>
+            }
+        </div>
+        @if (_polls > 0 && ShowDetail)
+        {
+            <span class="small muted">Polled GET /acceptances/{id} @_polls×</span>
+        }
+    </div>
+}
+<ErrorAlert Message="@_error" />
+
+@code {
+    [Parameter, EditorRequired] public Guid AssignmentId { get; set; }
+    [Parameter] public string Css { get; set; } = "";
+    [Parameter] public bool ShowDetail { get; set; }
+    [Parameter] public EventCallback<AcceptanceDto> OnCompleted { get; set; }
+    /// <summary>An acceptance that is still Pending, to resume polling for.</summary>
+    [Parameter] public AcceptanceDto? Pending { get; set; }
+
+    private AcceptanceDto? _acceptance;
+    private bool _busy;
+    private int _polls;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Pending is { IsCompleted: false } && _acceptance is null)
+        {
+            _acceptance = Pending;
+            await Follow();
+        }
+    }
+
+    private async Task Accept()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            _acceptance = await Api.AcceptAsync(AssignmentId);
+            StateHasChanged();
+            await Follow();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _acceptance = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Follow()
+    {
+        try
+        {
+            var done = await Api.WaitForAcceptanceAsync(_acceptance!, (a, n) =>
+            {
+                _acceptance = a;
+                _polls = n;
+                InvokeAsync(StateHasChanged);
+            });
+            _acceptance = done;
+            StateHasChanged();
+            await Task.Delay(600);
+            await OnCompleted.InvokeAsync(done);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}
