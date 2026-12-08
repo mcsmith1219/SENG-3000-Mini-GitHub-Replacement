@@ -43,6 +43,8 @@ public interface IAcceptanceRepository
     Task<AssignmentAcceptance?> GetAsync(Guid id, CancellationToken ct);
     Task<AssignmentAcceptance?> FindAsync(Guid studentId, Guid assignmentId, CancellationToken ct);
     Task<IReadOnlyList<AssignmentAcceptance>> ListPendingAsync(CancellationToken ct);
+    /// <summary>The student's acceptances, newest first.</summary>
+    Task<IReadOnlyList<AssignmentAcceptance>> ListForStudentAsync(Guid studentId, CancellationToken ct);
     void Add(AssignmentAcceptance acceptance);
 }
 

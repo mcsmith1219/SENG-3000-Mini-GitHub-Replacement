@@ -36,6 +36,12 @@ public static class AcceptanceEndpoints
           .WithDescription("Records the acceptance and returns 202 Accepted. A background worker then creates the repository record " +
                            "and a notification; poll the Location URL until status is Completed. Accepting again returns 409.");
 
+        app.MapGet("/acceptances", async (ClaimsPrincipal principal, IAcceptanceService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.ListForStudentAsync(principal.GetUserId(), ct)))
+            .RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Student)))
+            .WithSummary("List the signed-in student's assignment acceptances, newest first")
+            .WithDescription("Lets a client show which assignments the student has accepted and whether each repository is ready.");
+
         app.MapGet("/acceptances/{id:guid}", async Task<Results<Ok<AcceptanceResponse>, NotFound, ForbidHttpResult>> (
             Guid id, ClaimsPrincipal principal, IAcceptanceService service, CancellationToken ct) =>
         {

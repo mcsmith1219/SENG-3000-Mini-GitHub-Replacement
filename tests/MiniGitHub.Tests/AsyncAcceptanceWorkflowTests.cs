@@ -99,4 +99,41 @@ public class AsyncAcceptanceWorkflowTests
             File.Delete(dbPath);
         }
     }
+
+    [Fact]
+    public async Task Student_can_list_their_own_acceptances()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"minigithub-{Guid.NewGuid()}.db");
+        try
+        {
+            using var factory = CreateFactory(dbPath);
+            using var client = factory.CreateClient();
+            var (_, instructor) = await CreateUserAndLogin(client, "Instructor");
+            var (studentId, student) = await CreateUserAndLogin(client, "Student");
+            var (_, otherStudent) = await CreateUserAndLogin(client, "Student");
+
+            UseToken(client, instructor);
+            var first = await CreateAssignment(client);
+            var second = await CreateAssignment(client);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/acceptances")).StatusCode);
+
+            UseToken(client, otherStudent);
+            await AcceptAndWait(client, second);
+
+            UseToken(client, student);
+            Assert.Empty((await client.GetFromJsonAsync<AcceptanceResponse[]>("/acceptances"))!);
+            var repository = await AcceptAndWait(client, first);
+
+            var mine = (await client.GetFromJsonAsync<AcceptanceResponse[]>("/acceptances"))!;
+            var only = Assert.Single(mine);
+            Assert.Equal(studentId, only.StudentId);
+            Assert.Equal(first, only.AssignmentId);
+            Assert.Equal("Completed", only.Status);
+            Assert.Equal(repository.Id, only.RepositoryId);
+        }
+        finally
+        {
+            File.Delete(dbPath);
+        }
+    }
 }
