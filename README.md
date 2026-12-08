@@ -230,7 +230,7 @@ dotnet test
 ### Remaining group deliverables
 
 The container-level architecture diagram, ADRs, and quality attribute scenario are in [docs/](docs/README.md).
-The planned client is not implemented in this branch.
+The Blazor client is in `src/MiniGitHub.Client` (see Setup above).
 
 ## Team
 
