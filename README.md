@@ -33,6 +33,8 @@ Requirements and user stories are tracked on the project's issue board.
 
 ## Architecture
 
+See [docs/architecture.md](docs/architecture.md) for the container diagram, layer diagram, and acceptance sequence.
+
 The solution uses a layered architecture (Presentation, Application, Domain, Infrastructure), with all dependencies pointing toward the Domain layer.
 
 ```mermaid
@@ -215,9 +217,8 @@ dotnet test
 
 ### Remaining group deliverables
 
-The planned client is not implemented. A container-level architecture diagram, three ADRs, a quality
-attribute scenario, and presentation materials are not present in this repository and still need
-team confirmation/completion.
+The container-level architecture diagram, ADRs, and quality attribute scenario are in [docs/](docs/README.md).
+The planned client is not implemented in this branch.
 
 ## Team
 
