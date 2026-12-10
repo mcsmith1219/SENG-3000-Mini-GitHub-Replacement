@@ -24,6 +24,34 @@ keys for the deployment.
 
 Requirements and user stories are tracked on the project's issue board.
 
+## Screenshots
+
+Screens from the Blazor web client, captured with sample data (one instructor, three students).
+
+### Sign in
+
+![Sign-in page](screenshots/login.png)
+
+### Student
+
+| Dashboard | Assignments |
+| --- | --- |
+| ![Student dashboard](screenshots/student-dashboard.png) | ![Assignment list](screenshots/assignments.png) |
+
+| Assignment detail and submission | Submission history |
+| --- | --- |
+| ![Assignment detail with the submit form](screenshots/assignment-detail.png) | ![Student submissions](screenshots/submissions.png) |
+
+![Repository created after accepting an assignment](screenshots/repository.png)
+
+### Instructor
+
+| Dashboard | Create an assignment |
+| --- | --- |
+| ![Instructor dashboard](screenshots/instructor-dashboard.png) | ![Create assignment form](screenshots/create-assignment.png) |
+
+![Reviewing submissions with on-time and late indicators](screenshots/review-submissions.png)
+
 ## Tech Stack
 
 - ASP.NET Core Web API
